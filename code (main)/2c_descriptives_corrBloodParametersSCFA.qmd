@@ -1,0 +1,160 @@
+---
+title: "Sauerkraut study - Correlation between blood parameters and SCFAs"
+format:
+  html:
+    toc: true
+    code-fold: true
+    embed-resources: true
+---
+
+```{r packages}
+#| warning: false
+
+library(sauerkrautBloodBuddy)
+library(SummarizedExperiment) # microbiome analysis
+library(mia)                  # microbiome analysis
+
+library(dplyr)     # data handling
+library(tidyr)     # data transformation
+library(ggplot2)   # data visualization
+library(patchwork) # grid of ggplot2
+
+library(corrplot)  # correlation matrix visualization
+
+
+# set ggplot2 theme
+theme_set(
+  theme_minimal() +
+    theme(plot.title       = element_text(hjust = 0.5),
+          plot.subtitle    = element_text(hjust = 0.5),
+          panel.grid.minor = element_blank(),
+          plot.background  = element_rect(fill = "white", color = "white"))
+)
+```
+
+# Data preparation
+
+```{r set file paths}
+define_dataPaths()
+```
+
+```{r read data}
+#| warning: false
+
+tse <- readAndPrepare_mainTaxonomicData(path_groupInfoRdata               = path_groupInfoRdata,
+                                        path_participantRdata             = path_participantRdata,
+                                        path_samplesIDxlsx                = path_samplesIDxlsx,
+                                        path_dietInfoCsv                  = path_dietInfoCsv,
+                                        path_nutrientInfoCsv              = path_nutrientInfoCsv,
+                                        path_bloodMetabolomeXlsx          = path_bloodMetabolomeXlsx,
+                                        path_stoolMetabolomeXlsx          = path_stoolMetabolomeXlsx,
+                                        path_bodyMeasuresXlsx             = path_bodyMeasuresXlsx,
+                                        path_T4questXlsx                  = path_T4questXlsx,
+                                        path_stoolInfoXlsx                = path_stoolInfoXlsx,
+                                        path_absTaxonomyData              = path_absTaxonomyData,
+                                        path_relTaxonomyData              = path_relTaxonomyData,
+                                        path_sampleLookupXlsx             = path_sampleLookupXlsx,
+                                        path_krautLookupXlsx              = path_krautLookupXlsx,
+                                        path_bloodMarkerBostonRdata       = path_bloodMarkerBostonRdata,
+                                        path_bloodMarkerZentrallaborRdata = path_bloodMarkerZentrallaborRdata,
+                                        path_bloodMarkerBostonXlsx        = path_bloodMarkerBostonXlsx,
+                                        path_bloodMarkerZentrallaborXlsx  = path_bloodMarkerZentrallaborXlsx,
+                                        aggregation_level                 = "species",
+                                        exclude_sickParticipants          = "blood paper")
+
+dat <- tse %>% 
+  colData() %>% 
+  as.data.frame()
+```
+
+
+# Linear correlation: SCFAs vs. blood parameters
+
+## Correlation matrix
+
+```{r}
+#| column: page
+#| fig-width: 12
+
+# define variables for comparison
+bloodSCFA_names <- dat %>% 
+  select(contains("Acid")) %>% 
+  colnames()
+bloodParam_names <- c("fructosamine", "glucose", "insulin", "lbp", "fabp2", "zonulin",
+                      "il6", "scrp", "tnfr2", "rage", "bloodPressure_avgSys", "bloodPressure_avgDia")
+
+
+# create correlation matrix
+cor_mat <- cor(x   = dat %>% select(all_of(bloodSCFA_names)),
+               y   = dat %>% select(all_of(bloodParam_names)),
+               use = "pairwise.complete.obs")
+
+plot_limits <- c(-1, 1) * max(abs(cor_mat))
+corrplot(cor_mat, col.lim = plot_limits)
+```
+
+Number of comparisons with correlation above 0.2: `r sum(cor_mat > 0.2)`  
+Number of comparisons with correlation below -0.2: `r sum(cor_mat < -0.2)`  
+
+These are:
+
+1. Isovaleric acid (blood) vs. fructosamine
+2. Butyric acid (blood) vs. LBP
+
+```{r}
+#| warning: false
+#| message: false
+
+ggplot(dat, aes(x = blood_isovalericAcid, y = fructosamine)) +
+  geom_point() +
+  geom_smooth(se = FALSE)
+
+ggplot(dat, aes(x = blood_butyricAcid, y = lbp)) +
+  geom_point() +
+  geom_smooth(se = FALSE)
+```
+
+
+# Nonlinear Spearman correlation: SCFAs vs. blood parameters
+
+## Correlation matrix
+
+```{r}
+#| column: page
+#| fig-width: 12
+
+# create correlation matrix
+cor_mat2 <- cor(x   = dat %>% select(all_of(bloodSCFA_names)),
+                y   = dat %>% select(all_of(bloodParam_names)),
+                use = "pairwise.complete.obs",
+                method = "spearman")
+
+plot_limits2 <- c(-1, 1) * max(abs(cor_mat2))
+corrplot(cor_mat2, col.lim = plot_limits2)
+```
+
+Number of comparisons with correlation above 0.2: `r sum(cor_mat2 > 0.2)`  
+Number of comparisons with correlation below -0.2: `r sum(cor_mat2 < -0.2)`  
+
+Additionally to the above two plotted associations, these are:
+
+1. Valeric acid (blood) vs. fructosamine
+2. Butyric acid (blood) vs. hsCRP
+3. Propionic acid (blood) vs. hsCRP
+
+```{r}
+#| warning: false
+#| message: false
+
+ggplot(dat, aes(x = blood_valericAcid, y = fructosamine)) +
+  geom_point() +
+  geom_smooth(se = FALSE)
+
+ggplot(dat, aes(x = blood_butyricAcid, y = scrp)) +
+  geom_point() +
+  geom_smooth(se = FALSE)
+
+ggplot(dat, aes(x = blood_propionicAcid, y = scrp)) +
+  geom_point() +
+  geom_smooth(se = FALSE)
+```

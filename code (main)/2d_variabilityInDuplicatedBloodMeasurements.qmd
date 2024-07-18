@@ -1,0 +1,210 @@
+---
+title: "Variability in duplicated blood sample measurements"
+format:
+  html:
+    toc: true
+    code-fold: true
+    self-contained: true
+---
+
+## Data preparation
+
+```{r packages}
+#| warning: false
+
+library(sauerkrautBloodBuddy)
+
+library(dplyr)      # data handling
+library(tidyr)      # data transformation
+library(ggplot2)    # data visualization
+library(knitr)      # table printing
+library(kableExtra) # kable styling
+
+library(mgcv)       # regression models for ICC
+
+theme_set(theme_minimal()) # set ggplot2 theme
+```
+
+```{r set file paths}
+define_dataPaths()
+```
+
+```{r}
+datList_blood <- readAndPrepare_bloodMarkerData(path_bloodMarkerBostonRdata       = path_bloodMarkerBostonRdata,
+                                                path_bloodMarkerZentrallaborRdata = path_bloodMarkerZentrallaborRdata,
+                                                path_bloodMarkerBostonXlsx        = path_bloodMarkerBostonXlsx,
+                                                path_bloodMarkerZentrallaborXlsx  = path_bloodMarkerZentrallaborXlsx,
+                                                path_sampleLookupXlsx             = path_sampleLookupXlsx,
+                                                path_krautLookupXlsx              = path_krautLookupXlsx,
+                                                exclude_sickParticipants          = "no exclusion",
+                                                exclude_medicatedParticipants = FALSE)
+dat_blood            <- datList_blood$main_data
+dat_blood_BostonDupl <- datList_blood$duplicates_BostonData
+dat_blood_zlDupl     <- datList_blood$duplicates_ZentrallaborData
+```
+
+##### Data preparation for the Boston data
+
+```{r}
+# limit the main blood dataset to the original observations of the duplicates
+datB_blood <- dat_blood %>% 
+  filter(part_time %in% dat_blood_BostonDupl$orig_subjectTime) %>% 
+  select(part_time, tnfr2, rage, il6, fabp2, zonulin, lbp)
+
+# create a joint dataset
+dat_dupl <- dat_blood_BostonDupl %>%
+  mutate(obs_type = "duplicate") %>% 
+  dplyr::rename(part_time = orig_subjectTime)
+datJoint_Boston <- datB_blood %>% 
+  mutate(obs_type = "original") %>% 
+  dplyr::left_join(dat_blood_BostonDupl %>% select(orig_subjectTime, dupl_sampleID),
+                   by = c("part_time" = "orig_subjectTime")) %>% 
+  dplyr::bind_rows(dat_dupl) %>% 
+  dplyr::rename(sample_id = dupl_sampleID) %>% 
+  select(sample_id, obs_type, part_time, everything()) %>% 
+  arrange(sample_id, obs_type)
+```
+
+
+##### Data preparation for the Zentrallabor data
+
+```{r}
+# limit the main blood dataset to the original observations of the duplicates
+datZL_blood <- dat_blood %>% 
+  filter(part_time %in% dat_blood_zlDupl$orig_subjectTime) %>% 
+  select(part_time, glucose, scrp, fructosamine, insulin)
+
+# create a joint dataset
+dat_dupl <- dat_blood_zlDupl %>%
+  mutate(obs_type  = "duplicate",
+         sample_id = as.character(1:nrow(.))) %>% 
+  dplyr::rename(part_time = orig_subjectTime)
+datJoint_zl <- datZL_blood %>% 
+  mutate(obs_type = "original") %>% 
+  dplyr::left_join(dat_dupl %>% select(part_time, sample_id),
+                   by = "part_time") %>% 
+  dplyr::bind_rows(dat_dupl) %>% 
+  select(sample_id, obs_type, part_time, everything()) %>% 
+  arrange(sample_id, obs_type)
+```
+
+
+## Check reliability
+
+Intra-observer reliability
+
+**Correlations per sample**
+
+```{r}
+# calculate correlations
+dat_corr <- data.frame(marker      = c("tnfr2", "rage", "il6", "fabp2", "zonulin", "lbp", "glucose", "scrp", "fructosamine", "insulin"),
+                       correlation = c(cor(x = datJoint_Boston %>% filter(obs_type == "original")  %>% pull(tnfr2),
+                                           y = datJoint_Boston %>% filter(obs_type == "duplicate") %>% pull(tnfr2)),
+                                       cor(x = datJoint_Boston %>% filter(obs_type == "original")  %>% pull(rage),
+                                           y = datJoint_Boston %>% filter(obs_type == "duplicate") %>% pull(rage)),
+                                       cor(x = datJoint_Boston %>% filter(obs_type == "original")  %>% pull(il6),
+                                           y = datJoint_Boston %>% filter(obs_type == "duplicate") %>% pull(il6)),
+                                       cor(x = datJoint_Boston %>% filter(obs_type == "original")  %>% pull(fabp2),
+                                           y = datJoint_Boston %>% filter(obs_type == "duplicate") %>% pull(fabp2)),
+                                       cor(x = datJoint_Boston %>% filter(obs_type == "original")  %>% pull(zonulin),
+                                           y = datJoint_Boston %>% filter(obs_type == "duplicate") %>% pull(zonulin)),
+                                       cor(x = datJoint_Boston %>% filter(obs_type == "original")  %>% pull(lbp),
+                                           y = datJoint_Boston %>% filter(obs_type == "duplicate") %>% pull(lbp)),
+                                       cor(x = datJoint_zl %>% filter(obs_type == "original")  %>% pull(glucose),
+                                           y = datJoint_zl %>% filter(obs_type == "duplicate") %>% pull(glucose)),
+                                       cor(x = datJoint_zl %>% filter(obs_type == "original")  %>% pull(scrp),
+                                           y = datJoint_zl %>% filter(obs_type == "duplicate") %>% pull(scrp)),
+                                       cor(x = datJoint_zl %>% filter(obs_type == "original")  %>% pull(fructosamine),
+                                           y = datJoint_zl %>% filter(obs_type == "duplicate") %>% pull(fructosamine)),
+                                       cor(x = datJoint_zl %>% filter(obs_type == "original")  %>% pull(insulin),
+                                           y = datJoint_zl %>% filter(obs_type == "duplicate") %>% pull(insulin))))
+
+dat_corr %>% 
+  mutate(correlation = round(correlation, 2)) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
+Average correlation: `r dat_corr$correlation %>% mean() %>% round(2)`
+
+
+**Intra-Class Correlation**
+
+NOTE: ICC estimation is quite unstable cause of the limited number of duplicate measurements, and because of the often near perfect correlations (see above) which lead to only very little remaining unexplained rest variability in the ICC models.
+
+We estimate one ICC for every one of the 10 markers.  
+For each marker we first estimate the following linear mixed regression model:
+
+- dependent variable: marker value
+- independent variables: sample indicator (as fixed effect), binary indicator if 'original' or 'duplicated' sample (as random effect).
+
+Based on this model we then estimate the ICC based on the random effect variance $\sigma^2_\delta$ and the residual variance $\sigma^2_\epsilon$:
+$$
+\frac{\sigma^2_\delta}{\sigma^2_\delta + \sigma^2_\epsilon}
+$$
+
+```{r}
+# model estimation
+model_tnf <- datJoint_Boston %>% mutate(sample_id = factor(sample_id), obs_type = factor(obs_type)) %>% 
+  gam(tnfr2 ~ sample_id + s(obs_type, bs = "re"), data = .)
+model_rag <- datJoint_Boston %>% mutate(sample_id = factor(sample_id), obs_type = factor(obs_type)) %>% 
+  gam(rage ~ sample_id + s(obs_type, bs = "re"), data = .)
+model_il6 <- datJoint_Boston %>% mutate(sample_id = factor(sample_id), obs_type = factor(obs_type)) %>% 
+  gam(il6 ~ sample_id + s(obs_type, bs = "re"), data = .)
+model_fab <- datJoint_Boston %>% mutate(sample_id = factor(sample_id), obs_type = factor(obs_type)) %>% 
+  gam(fabp2 ~ sample_id + s(obs_type, bs = "re"), data = .)
+model_zon <- datJoint_Boston %>% mutate(sample_id = factor(sample_id), obs_type = factor(obs_type)) %>% 
+  gam(zonulin ~ sample_id + s(obs_type, bs = "re"), data = .)
+model_lbp <- datJoint_Boston %>% mutate(sample_id = factor(sample_id), obs_type = factor(obs_type)) %>% 
+  gam(lbp ~ sample_id + s(obs_type, bs = "re"), data = .)
+model_glu <- datJoint_zl %>% mutate(sample_id = factor(sample_id), obs_type = factor(obs_type)) %>% 
+  gam(glucose ~ sample_id + s(obs_type, bs = "re"), data = .)
+model_scr <- datJoint_zl %>% mutate(sample_id = factor(sample_id), obs_type = factor(obs_type)) %>% 
+  gam(scrp ~ sample_id + s(obs_type, bs = "re"), data = .)
+model_fru <- datJoint_zl %>% mutate(sample_id = factor(sample_id), obs_type = factor(obs_type)) %>% 
+  gam(fructosamine ~ sample_id + s(obs_type, bs = "re"), data = .)
+model_ins <- datJoint_zl %>% mutate(sample_id = factor(sample_id), obs_type = factor(obs_type)) %>% 
+  gam(insulin ~ sample_id + s(obs_type, bs = "re"), data = .)
+
+# helper function to calculate the ICC
+calc_ICC <- function(model) {
+  sigma2 <- model$sig2
+  delta  <- mgcv::gam.vcomp(model) %>% unname()
+  delta2 <- delta^2
+  icc    <- delta2 / (delta2 + sigma2)
+  return(icc)
+}
+
+# create an overview table
+dat_ICC <- data.frame(marker = c("tnfr2", "rage", "il6", "fabp2", "zonulin", "lbp", "glucose", "scrp", "fructosamine", "insulin"),
+                      ICC    = c(calc_ICC(model_tnf),
+                                 calc_ICC(model_rag),
+                                 calc_ICC(model_il6),
+                                 calc_ICC(model_fab),
+                                 calc_ICC(model_zon),
+                                 calc_ICC(model_lbp),
+                                 calc_ICC(model_glu),
+                                 calc_ICC(model_scr),
+                                 calc_ICC(model_fru),
+                                 calc_ICC(model_ins)))
+
+dat_ICC %>% 
+  mutate(ICC = round(ICC, 2)) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
+Average ICC: `r dat_ICC$ICC %>% mean() %>% round(2)`
+
+## Plots for RAGE
+
+```{r}
+ggplot(datJoint_Boston, aes(x = obs_type, y = rage)) +
+  geom_boxplot()
+
+data.frame(orig = datJoint_Boston %>% filter(obs_type == "original")  %>% pull(rage),
+           dupl = datJoint_Boston %>% filter(obs_type == "duplicate") %>% pull(rage)) %>% 
+  ggplot(aes(x = orig, y = dupl)) +
+  geom_point()
+```
+

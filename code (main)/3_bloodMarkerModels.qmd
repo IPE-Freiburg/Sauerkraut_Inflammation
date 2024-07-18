@@ -1,0 +1,2988 @@
+---
+title: "Sauerkraut study - Model-based Bloodmarker Analysis"
+format:
+  html:
+    toc: true
+    code-fold: true
+    embed-resources: true
+---
+
+```{r packages}
+#| warning: false
+
+library(sauerkrautBloodBuddy)
+library(SummarizedExperiment) # microbiome analysis
+library(mia)                  # microbiome analysis
+library(mgcv)                 # mixed model estimation
+library(mgcViz)               # mgcv-based visualizations
+library(APCtools)             # mgcv-based tables and visualizations
+
+library(dplyr)      # data handling
+library(tidyr)      # data transformation
+library(ggplot2)    # data visualization
+library(patchwork)  # grid of ggplots
+library(kableExtra) # print tables
+
+# set ggplot2 theme
+theme_set(
+  theme_minimal() +
+    theme(plot.title       = element_text(hjust = 0.5),
+          plot.subtitle    = element_text(hjust = 0.5),
+          panel.grid.minor = element_blank(),
+          plot.background  = element_rect(fill = "white", color = "white"))
+)
+```
+
+# Methodology
+
+For each blood parameter, the below model is estimated in three variants, as described in the paper:
+
+- Gaussian regression model
+- Gaussian regression model with log transformation
+- Gamma regression model
+- sidenote: additionally, Gaussian with square root transformation was evaluated, but due to only small benefits regarding the models' goodness of fit, and the unintuitive interpretation we'd get from such a square root transformation, it was dropped
+
+Each of the above variants were estimated and the final model was chosen as the model with the highest share of explained deviance per blood parameter.
+
+For each parameter of interest, a separate linear mixed regression model is estimated.
+
+
+##### General notes
+
+- follow-up measurements were excluded before model estimation
+- internal note: nonlinear effects of age and BMI were evaluated for a lot of models, but did not lead to (structural) improvements of any of the models' predictive power. In most models, it didn't change the explained deviance share at all.
+- internal note: age-specific intervention effects were only evaluated for two age groups. Looking at a third group, e.g. at 'below 30', suffers of a quite limited sample size
+
+
+# Data preparation
+
+```{r set file paths}
+define_dataPaths()
+```
+
+```{r read data}
+#| warning: false
+
+tse <- readAndPrepare_mainTaxonomicData(path_groupInfoRdata               = path_groupInfoRdata,
+                                        path_participantRdata             = path_participantRdata,
+                                        path_samplesIDxlsx                = path_samplesIDxlsx,
+                                        path_dietInfoCsv                  = path_dietInfoCsv,
+                                        path_nutrientInfoCsv              = path_nutrientInfoCsv,
+                                        path_bloodMetabolomeXlsx          = path_bloodMetabolomeXlsx,
+                                        path_stoolMetabolomeXlsx          = path_stoolMetabolomeXlsx,
+                                        path_T4questXlsx                  = path_T4questXlsx,
+                                        path_stoolInfoXlsx                = path_stoolInfoXlsx,
+                                        path_bodyMeasuresXlsx             = path_bodyMeasuresXlsx,
+                                        path_absTaxonomyData              = path_absTaxonomyData,
+                                        path_relTaxonomyData              = path_relTaxonomyData,
+                                        path_sampleLookupXlsx             = path_sampleLookupXlsx,
+                                        path_krautLookupXlsx              = path_krautLookupXlsx,
+                                        path_bloodMarkerBostonRdata       = path_bloodMarkerBostonRdata,
+                                        path_bloodMarkerZentrallaborRdata = path_bloodMarkerZentrallaborRdata,
+                                        path_bloodMarkerBostonXlsx        = path_bloodMarkerBostonXlsx,
+                                        path_bloodMarkerZentrallaborXlsx  = path_bloodMarkerZentrallaborXlsx,
+                                        aggregation_level                 = "species",
+                                        exclude_sickParticipants          = "blood paper")
+
+dat <- tse %>% 
+  colData() %>% 
+  as.data.frame()
+```
+
+```{r compute experiment variables}
+# remove follow-up measurements
+dat_model <- dat %>% 
+  filter(intervention != "FollowUp") %>% 
+  mutate(timepoint    = droplevels(timepoint),
+         period       = droplevels(period),
+         intervention = droplevels(intervention))
+
+# construct the intervention variable and the carry-over variable
+dat_model <- dat_model %>% 
+  mutate(intervention = case_when(treatment == "Baseline" ~ "Baseline",
+                                  TRUE                    ~ intervention),
+         carry_over   = case_when(timepoint %in% c("T1", "T2") ~ "not possible (T1, T2)",
+                                  group == "Fresh first"       ~ "from fresh intervention",
+                                  group == "Pasteurized first" ~ "from pasteurized intervention"),
+         carry_over   = factor(carry_over, levels = c("not possible (T1, T2)", "from fresh intervention", "from pasteurized intervention")),
+         phase        = case_when(timepoint %in% c("T3","T4") ~ "phase 2",
+                                  TRUE                        ~ "phase 1"),
+         phase        = factor(phase))
+
+# categorize the age and bmi variables for testing category-specific intervention effects
+dat_model <- dat_model %>% 
+  mutate(age_centered50 = age - 50,
+         bmi_centered25 = bmi_t0 - 25,
+         age_cat = case_when(age < 50 ~ paste0(min(age), "-49"),
+                             TRUE     ~ paste0("50-", max(age))),
+         age_cat = factor(age_cat),
+         bmi_cat = case_when(bmi_t0 < 25 ~ paste0("[", floor(min(bmi_t0)), ", 25)"),
+                             TRUE        ~ paste0("[25, ", ceiling(max(bmi_t0)), "]")),
+         bmi_cat = factor(bmi_cat))
+```
+
+```{r lookup vectors}
+metabolic_markers    <- c("Fructosamine" = "fructosamine",
+                          "Glucose"      = "glucose",
+                          "Insulin"      = "insulin")
+inflammation_markers <- c("IL-6"    = "il6",
+                          "hsCRP"   = "scrp",
+                          "sTNFR-2" = "tnfr2",
+                          "sRAGE"   = "rage")
+leakyGut_markers     <- c("LBP"     = "lbp",
+                          "FABP-2"  = "fabp2",
+                          "Zonulin" = "zonulin")
+
+col_vector <- c("metabolites"  = "#4AA937",
+                "inflammation" = "#E576A0",
+                "leaky gut"    = "#3889E5")
+```
+
+
+```{r helper functions}
+# descriptive plot
+plot_variable <- function(dat, variable, cut_extremeValues = TRUE) {
+  colnames(dat)[colnames(dat) == variable] <- "y"
+  
+  ylim <- c(min(dat$y, na.rm = TRUE), quantile(dat$y, probs = ifelse(cut_extremeValues, 0.95, 1), na.rm = TRUE))
+  
+  gg_time <- dat %>% 
+    ggplot(aes(x = timepoint, y = y, fill = group)) +
+    geom_boxplot() +
+    facet_wrap(~ group) +
+    ggtitle(paste(variable, "over time"), subtitle = ifelse(cut_extremeValues, "upper 5% of observations cut off", "")) +
+    ylab(variable) + ylim(ylim) +
+    theme(legend.position = "none",
+          axis.title.x    = element_blank())
+  
+  gg_t1vst3 <- dat %>% 
+    filter(timepoint %in% c("T1", "T3")) %>% 
+    ggplot(aes(x = timepoint, y = y)) +
+    geom_boxplot(fill = "gray95") +
+    ggtitle("T1 vs. T3", subtitle = " ") +
+    ylim(ylim) +
+    theme(axis.title.y = element_blank(),
+          axis.text.y  = element_blank())
+  
+  gg_time + gg_t1vst3 + patchwork::plot_layout(widths = c(.8, .2))
+}
+
+# estimate a regression model with mgcv
+estimate_model <- function(dat, y, family = gaussian(), transformation = identity, interaction_string = "", estimation_method = "REML") {
+  
+  dat[[y]] <- dat[[y]] %>% transformation()
+  
+  covar_string <- paste0("~ intervention +",
+                         ifelse(interaction_string == "", "", paste(interaction_string, "+")),
+                         "phase + gender + age_centered50 + bmi_centered25 + s(participant_id, bs = 're')")
+  
+  paste(y, covar_string) %>% formula() %>% 
+    gam(method = estimation_method, data = dat, family = family)
+}
+
+
+# create a standard residual plot
+plot_residuals <- function(gam_model, title = "") {
+  
+  plot_dat <- data.frame(predictions = gam_model$fitted.values,
+                         residuals   = gam_model$residuals)
+  
+  ggplot(plot_dat, aes(x = predictions, y = residuals)) +
+    geom_hline(yintercept = 0, col = "firebrick", lty = 2) +
+    geom_point() +
+    ylim(c(-1,1) * max(abs(plot_dat$residuals))) +
+    ggtitle(title)
+}
+```
+
+```{r helper function model comparison}
+# estimate both a normal distribution and a Gamma distribution model and return
+# a list of comparison plots and tables
+compare_models <- function(y) {
+  
+  # also reestimate the interaction models once each with changed reference category,
+  # to eventually easily retrieve the individual intervention effects
+  dat_model_changedRef <- dat_model %>% 
+    mutate(gender  = relevel(gender,  ref = "W"),
+           age_cat = relevel(age_cat, ref = "50-69"),
+           bmi_cat = relevel(bmi_cat, ref = "[25, 31]"))
+  
+  # all returned final models are estimated using REML,
+  # all models used for testing potential interaction effects via likelihood ratio tests are estimated using ML
+  
+  m_gaussian           <- estimate_model(dat_model, y, family = gaussian())
+  m_gaussian_ML        <- estimate_model(dat_model, y, family = gaussian(), estimation_method = "ML")
+  m_gaussian_sexInt    <- estimate_model(dat_model, y, family = gaussian(),                       interaction_string = "intervention:gender")
+  m_gaussian_sexInt_ML <- estimate_model(dat_model, y, family = gaussian(),                       interaction_string = "intervention:gender", estimation_method = "ML")
+  m_gaussian_ageInt    <- estimate_model(dat_model, y, family = gaussian(),                       interaction_string = "intervention:age_cat")
+  m_gaussian_ageInt_ML <- estimate_model(dat_model, y, family = gaussian(),                       interaction_string = "intervention:age_cat", estimation_method = "ML")
+  m_gaussian_bmiInt    <- estimate_model(dat_model, y, family = gaussian(),                       interaction_string = "intervention:bmi_cat")
+  m_gaussian_bmiInt_ML <- estimate_model(dat_model, y, family = gaussian(),                       interaction_string = "intervention:bmi_cat", estimation_method = "ML")
+  m_gaussian_sexInt_changedRef <- estimate_model(dat_model_changedRef, y, family = gaussian(),    interaction_string = "intervention:gender")
+  m_gaussian_ageInt_changedRef <- estimate_model(dat_model_changedRef, y, family = gaussian(),    interaction_string = "intervention:age_cat")
+  m_gaussian_bmiInt_changedRef <- estimate_model(dat_model_changedRef, y, family = gaussian(),    interaction_string = "intervention:bmi_cat")
+  
+  m_gaussianLog           <- estimate_model(dat_model, y, family = gaussian(), transformation = log)
+  m_gaussianLog_ML        <- estimate_model(dat_model, y, family = gaussian(), transformation = log, estimation_method = "ML")
+  m_gaussianLog_sexInt    <- estimate_model(dat_model, y, family = gaussian(), transformation = log, interaction_string = "intervention:gender")
+  m_gaussianLog_sexInt_ML <- estimate_model(dat_model, y, family = gaussian(), transformation = log, interaction_string = "intervention:gender", estimation_method = "ML")
+  m_gaussianLog_ageInt    <- estimate_model(dat_model, y, family = gaussian(), transformation = log, interaction_string = "intervention:age_cat")
+  m_gaussianLog_ageInt_ML <- estimate_model(dat_model, y, family = gaussian(), transformation = log, interaction_string = "intervention:age_cat", estimation_method = "ML")
+  m_gaussianLog_bmiInt    <- estimate_model(dat_model, y, family = gaussian(), transformation = log, interaction_string = "intervention:bmi_cat")
+  m_gaussianLog_bmiInt_ML <- estimate_model(dat_model, y, family = gaussian(), transformation = log, interaction_string = "intervention:bmi_cat", estimation_method = "ML")
+  m_gaussianLog_sexInt_changedRef <- estimate_model(dat_model_changedRef, y, family = gaussian(), transformation = log, interaction_string = "intervention:gender")
+  m_gaussianLog_ageInt_changedRef <- estimate_model(dat_model_changedRef, y, family = gaussian(), transformation = log, interaction_string = "intervention:age_cat")
+  m_gaussianLog_bmiInt_changedRef <- estimate_model(dat_model_changedRef, y, family = gaussian(), transformation = log, interaction_string = "intervention:bmi_cat")
+
+  m_gamma              <- estimate_model(dat_model, y, family = Gamma(link = "log"))
+  m_gamma_ML           <- estimate_model(dat_model, y, family = Gamma(link = "log"), estimation_method = "ML")
+  m_gamma_sexInt       <- estimate_model(dat_model, y, family = Gamma(link = "log"),              interaction_string = "intervention:gender")
+  m_gamma_sexInt_ML    <- estimate_model(dat_model, y, family = Gamma(link = "log"),              interaction_string = "intervention:gender", estimation_method = "ML")
+  m_gamma_ageInt       <- estimate_model(dat_model, y, family = Gamma(link = "log"),              interaction_string = "intervention:age_cat")
+  m_gamma_ageInt_ML    <- estimate_model(dat_model, y, family = Gamma(link = "log"),              interaction_string = "intervention:age_cat", estimation_method = "ML")
+  m_gamma_bmiInt       <- estimate_model(dat_model, y, family = Gamma(link = "log"),              interaction_string = "intervention:bmi_cat")
+  m_gamma_bmiInt_ML    <- estimate_model(dat_model, y, family = Gamma(link = "log"),              interaction_string = "intervention:bmi_cat", estimation_method = "ML")
+  m_gamma_sexInt_changedRef <- estimate_model(dat_model_changedRef, y, family = Gamma(link = "log"), interaction_string = "intervention:gender")
+  m_gamma_ageInt_changedRef <- estimate_model(dat_model_changedRef, y, family = Gamma(link = "log"), interaction_string = "intervention:age_cat")
+  m_gamma_bmiInt_changedRef <- estimate_model(dat_model_changedRef, y, family = Gamma(link = "log"), interaction_string = "intervention:bmi_cat")
+  
+  # 1) table of explained deviances and tests against the base model
+  p_gs_sexInt    <- anova.gam(m_gaussian_ML,    m_gaussian_sexInt_ML,    test = "Chisq")$`Pr(>Chi)`[2] %>% round(4)
+  p_gs_ageInt    <- anova.gam(m_gaussian_ML,    m_gaussian_ageInt_ML,    test = "Chisq")$`Pr(>Chi)`[2] %>% round(4)
+  p_gs_bmiInt    <- anova.gam(m_gaussian_ML,    m_gaussian_bmiInt_ML,    test = "Chisq")$`Pr(>Chi)`[2] %>% round(4)
+  p_gsLog_sexInt <- anova.gam(m_gaussianLog_ML, m_gaussianLog_sexInt_ML, test = "Chisq")$`Pr(>Chi)`[2] %>% round(4)
+  p_gsLog_ageInt <- anova.gam(m_gaussianLog_ML, m_gaussianLog_ageInt_ML, test = "Chisq")$`Pr(>Chi)`[2] %>% round(4)
+  p_gsLog_bmiInt <- anova.gam(m_gaussianLog_ML, m_gaussianLog_bmiInt_ML, test = "Chisq")$`Pr(>Chi)`[2] %>% round(4)
+  p_gm_sexInt    <- anova.gam(m_gamma_ML,       m_gamma_sexInt_ML,       test = "Chisq")$`Pr(>Chi)`[2] %>% round(4)
+  p_gm_ageInt    <- anova.gam(m_gamma_ML,       m_gamma_ageInt_ML,       test = "Chisq")$`Pr(>Chi)`[2] %>% round(4)
+  p_gm_bmiInt    <- anova.gam(m_gamma_ML,       m_gamma_bmiInt_ML,       test = "Chisq")$`Pr(>Chi)`[2] %>% round(4)
+  
+  # in case the simpler model has lower (= better) deviance, no p-values is calculated by 'anova.gam'
+  p_gs_sexInt    <- ifelse(is.na(p_gs_sexInt),    0.9999, p_gs_sexInt)
+  p_gs_ageInt    <- ifelse(is.na(p_gs_ageInt),    0.9999, p_gs_ageInt)
+  p_gs_bmiInt    <- ifelse(is.na(p_gs_bmiInt),    0.9999, p_gs_bmiInt)
+  p_gsLog_sexInt <- ifelse(is.na(p_gsLog_sexInt), 0.9999, p_gsLog_sexInt)
+  p_gsLog_ageInt <- ifelse(is.na(p_gsLog_ageInt), 0.9999, p_gsLog_ageInt)
+  p_gsLog_bmiInt <- ifelse(is.na(p_gsLog_bmiInt), 0.9999, p_gsLog_bmiInt)
+  p_gm_sexInt    <- ifelse(is.na(p_gm_sexInt),    0.9999, p_gm_sexInt)
+  p_gm_ageInt    <- ifelse(is.na(p_gm_ageInt),    0.9999, p_gm_ageInt)
+  p_gm_bmiInt    <- ifelse(is.na(p_gm_bmiInt),    0.9999, p_gm_bmiInt)
+  
+  tab_dev <- data.frame("Model"             = c("Raw intervention effect", "Intervention effect by gender", "Intervention effect by age group", "Intervention effect by BMI group"),
+                        "Gaussian"          = c(paste0(round(100 * summary(m_gaussian_ML)$dev.expl,           1), "%"),
+                                                paste0(round(100 * summary(m_gaussian_sexInt_ML)$dev.expl,    1), "% (p = ", p_gs_sexInt, ")"),
+                                                paste0(round(100 * summary(m_gaussian_ageInt_ML)$dev.expl,    1), "% (p = ", p_gs_ageInt, ")"),
+                                                paste0(round(100 * summary(m_gaussian_bmiInt_ML)$dev.expl,    1), "% (p = ", p_gs_bmiInt, ")")),
+                        "Gaussian_logTrafo" = c(paste0(round(100 * summary(m_gaussianLog_ML)$dev.expl,        1), "%"),
+                                                paste0(round(100 * summary(m_gaussianLog_sexInt_ML)$dev.expl, 1), "% (p = ", p_gsLog_sexInt, ")"),
+                                                paste0(round(100 * summary(m_gaussianLog_ageInt_ML)$dev.expl, 1), "% (p = ", p_gsLog_ageInt, ")"),
+                                                paste0(round(100 * summary(m_gaussianLog_bmiInt_ML)$dev.expl, 1), "% (p = ", p_gsLog_bmiInt, ")")),
+                        "Gamma"             = c(paste0(round(100 * summary(m_gamma_ML)$dev.expl,              1), "%"),
+                                                paste0(round(100 * summary(m_gamma_sexInt_ML)$dev.expl,       1), "% (p = ", p_gm_sexInt, ")"),
+                                                paste0(round(100 * summary(m_gamma_ageInt_ML)$dev.expl,       1), "% (p = ", p_gm_ageInt, ")"),
+                                                paste0(round(100 * summary(m_gamma_bmiInt_ML)$dev.expl,       1), "% (p = ", p_gm_bmiInt, ")")))
+  colnames(tab_dev)[2:4] <- c("Gaussian", "Gaussian (log trafo)", "Gamma")
+  
+  # 2) table of intervention effects (to judge the potential interactions)
+  est_gs <- summary(m_gaussian)$p.table[,"Estimate"]
+  est_gm <- summary(m_gamma)$p.table[,"Estimate"]
+  tab_est_noInt <- data.frame("Model"    = "Raw intervention effect",
+                              "Effect"   = c("Fresh vs. baseline", "Pasteurized vs. baseline"),
+                              "Gaussian" = est_gs[c("interventionFresh", "interventionPasteurized")] %>% unname() %>% round(1),
+                              "Gamma"    = est_gm[c("interventionFresh", "interventionPasteurized")] %>% unname() %>% round(3))
+
+  est_gsA <- summary(m_gaussian_ageInt)$p.table[,"Estimate"]
+  est_gmA <- summary(m_gamma_ageInt)$p.table[,"Estimate"]
+  tab_est_ageInt <- data.frame("Model"    = "Intervention effect by age group",
+                               "Effect"   = paste(rep(c("Fresh vs. baseline", "Pasteurized vs. baseline"), each  = 2),
+                                                  rep(c("- age 21-49", "- age 50-69"),                     times = 2)),
+                               "Gaussian" = c(est_gsA[["interventionFresh"]],
+                                              est_gsA[["interventionFresh"]] + est_gsA[["interventionFresh:age_cat50-69"]] - est_gsA[["interventionBaseline:age_cat50-69"]],
+                                              est_gsA[["interventionPasteurized"]],
+                                              est_gsA[["interventionPasteurized"]] + est_gsA[["interventionPasteurized:age_cat50-69"]] - est_gsA[["interventionBaseline:age_cat50-69"]]),
+                               "Gamma"    = c(est_gmA[["interventionFresh"]],
+                                              est_gmA[["interventionFresh"]] + est_gmA[["interventionFresh:age_cat50-69"]] - est_gmA[["interventionBaseline:age_cat50-69"]],
+                                              est_gmA[["interventionPasteurized"]],
+                                              est_gmA[["interventionPasteurized"]] + est_gmA[["interventionPasteurized:age_cat50-69"]] - est_gmA[["interventionBaseline:age_cat50-69"]]))
+
+  est_gsB <- summary(m_gaussian_bmiInt)$p.table[,"Estimate"]
+  est_gmB <- summary(m_gamma_bmiInt)$p.table[,"Estimate"]
+  tab_est_bmiInt <- data.frame("Model" = "Intervention effect by BMI group",
+                               "Effect"   = paste(rep(c("Fresh vs. baseline", "Pasteurized vs. baseline"), each  = 2),
+                                                  rep(c("- BMI [18, 25)", "- BMI [25, 31]",                times = 2))),
+                               "Gaussian" = c(est_gsB[["interventionFresh"]],
+                                              est_gsB[["interventionFresh"]] + est_gsB[["interventionFresh:bmi_cat[25, 31]"]] - est_gsB[["interventionBaseline:bmi_cat[25, 31]"]],
+                                              est_gsB[["interventionPasteurized"]],
+                                              est_gsB[["interventionPasteurized"]] + est_gsB[["interventionPasteurized:bmi_cat[25, 31]"]] - est_gsB[["interventionBaseline:bmi_cat[25, 31]"]]),
+                               "Gamma"    = c(est_gmB[["interventionFresh"]],
+                                              est_gmB[["interventionFresh"]] + est_gmB[["interventionFresh:bmi_cat[25, 31]"]] - est_gmB[["interventionBaseline:bmi_cat[25, 31]"]],
+                                              est_gmB[["interventionPasteurized"]],
+                                              est_gmB[["interventionPasteurized"]] + est_gmB[["interventionPasteurized:bmi_cat[25, 31]"]] - est_gmB[["interventionBaseline:bmi_cat[25, 31]"]]))
+
+  tab_effects <- tab_est_noInt %>% dplyr::bind_rows(tab_est_ageInt) %>% dplyr::bind_rows(tab_est_bmiInt) %>%
+    mutate(Gaussian = round(Gaussian, 2),
+           Gamma    = round(Gamma, 3))
+  
+  # 3) residual plots
+  gg_residuals <- plot_residuals(m_gaussian, "Gaussian\nwithout interaction") +
+    plot_residuals(m_gaussianLog, "Gaussian with log trafo\nwithout interaction") +
+    plot_residuals(m_gamma, "Gamma\nwithout interaction") +
+    patchwork::plot_layout(nrow = 1)
+  
+  # 4) QQ plots
+  qq_gaussian    <- m_gaussian %>% mgcViz::getViz() %>% mgcViz::qq.gamViz() +
+    ggtitle("Gaussian") + theme_minimal() + theme(plot.title = element_text(hjust = 0.5))
+  qq_gaussianLog <- m_gaussianLog %>% mgcViz::getViz() %>% mgcViz::qq.gamViz() +
+    ggtitle("Gaussian (log trafo)") + theme_minimal() + theme(plot.title = element_text(hjust = 0.5))
+  qq_gamma       <- m_gamma    %>% mgcViz::getViz() %>% mgcViz::qq.gamViz() +
+    ggtitle("Gamma") + theme_minimal() + theme(plot.title = element_text(hjust = 0.5))
+  
+  
+  list("model_gaussian"           = m_gaussian,
+       "model_gaussian_sexInt"    = m_gaussian_sexInt,
+       "model_gaussian_ageInt"    = m_gaussian_ageInt,
+       "model_gaussian_bmiInt"    = m_gaussian_bmiInt,
+       "model_gaussian_sexInt_changedRef" = m_gaussian_sexInt_changedRef,
+       "model_gaussian_ageInt_changedRef" = m_gaussian_ageInt_changedRef,
+       "model_gaussian_bmiInt_changedRef" = m_gaussian_bmiInt_changedRef,
+       "model_gaussianLog"        = m_gaussianLog,
+       "model_gaussianLog_sexInt" = m_gaussianLog_sexInt,
+       "model_gaussianLog_ageInt" = m_gaussianLog_ageInt,
+       "model_gaussianLog_bmiInt" = m_gaussianLog_bmiInt,
+       "model_gaussianLog_sexInt_changedRef" = m_gaussianLog_sexInt_changedRef,
+       "model_gaussianLog_ageInt_changedRef" = m_gaussianLog_ageInt_changedRef,
+       "model_gaussianLog_bmiInt_changedRef" = m_gaussianLog_bmiInt_changedRef,
+       "model_gamma"              = m_gamma,
+       "model_gamma_sexInt"       = m_gamma_sexInt,
+       "model_gamma_ageInt"       = m_gamma_ageInt,
+       "model_gamma_bmiInt"       = m_gamma_bmiInt,
+       "model_gamma_sexInt_changedRef" = m_gamma_sexInt_changedRef,
+       "model_gamma_ageInt_changedRef" = m_gamma_ageInt_changedRef,
+       "model_gamma_bmiInt_changedRef" = m_gamma_bmiInt_changedRef,
+       "tab_explainedDeviances"   = tab_dev,
+       "tab_effects"              = tab_effects,
+       "gg_residuals"             = gg_residuals,
+       "qq_gaussian"              = qq_gaussian,
+       "qq_gaussianLog"           = qq_gaussianLog,
+       "qq_gamma"                 = qq_gamma) %>% 
+    return()
+}
+```
+
+
+# Metabolic - Glucose
+
+## Description
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+#| warning: false
+
+plot_variable(dat, "glucose", cut_extremeValues = FALSE)
+```
+
+## Model comparison
+
+Share of deviance explained (including p-values for testing the respective interaction model against the model without interaction):
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+outputList_glc <- compare_models("glucose")
+
+outputList_glc$tab_explainedDeviances %>% kable() %>% kable_styling()
+# outputList_glc$tab_effects %>% filter(!grepl("BMI", Model)) %>% kable() %>%
+#   kable_styling() %>% group_rows("Intervention by age", 3, 6)
+outputList_glc$gg_residuals
+mgcViz::gridPrint(outputList_glc$qq_gaussian, outputList_glc$qq_gaussianLog, outputList_glc$qq_gamma, nrow = 1)
+```
+
+## Final model (Gaussian)
+
+##### Estimated effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+m_glc        <- outputList_glc$model_gaussian
+
+APCtools::create_modelSummary(list("Glucose" = m_glc), digits = 3)[[1]] %>% kable_styling()
+APCtools::plot_linearEffects(m_glc)
+
+# save the interaction models for later use for visualization
+m_glc_sexInt            <- outputList_glc$model_gaussian_sexInt
+m_glc_sexInt_changedRef <- outputList_glc$model_gaussian_sexInt_changedRef
+m_glc_ageInt            <- outputList_glc$model_gaussian_ageInt
+m_glc_ageInt_changedRef <- outputList_glc$model_gaussian_ageInt_changedRef
+m_glc_bmiInt            <- outputList_glc$model_gaussian_bmiInt
+m_glc_bmiInt_changedRef <- outputList_glc$model_gaussian_bmiInt_changedRef
+```
+
+
+# Metabolic - Fructosamine
+
+## Description
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+#| warning: false
+
+plot_variable(dat, "fructosamine", cut_extremeValues = FALSE)
+```
+
+## Model comparison
+
+Share of deviance explained (including p-values for testing the respective interaction model against the model without interaction):
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+outputList_frc <- compare_models("fructosamine")
+
+outputList_frc$tab_explainedDeviances %>% kable() %>% kable_styling()
+# outputList_frc$tab_effects %>% filter(!grepl("BMI", Model)) %>% kable() %>%
+#   kable_styling() %>% group_rows("Intervention by age", 3, 6)
+outputList_frc$gg_residuals
+mgcViz::gridPrint(outputList_frc$qq_gaussian, outputList_frc$qq_gaussianLog, outputList_frc$qq_gamma, nrow = 1)
+```
+
+## Final model (Gaussian)
+
+##### Estimated effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+m_frc        <- outputList_frc$model_gaussian
+
+APCtools::create_modelSummary(list("Fructosamine" = m_frc), digits = 3)[[1]] %>% kable_styling()
+APCtools::plot_linearEffects(m_frc)
+
+# save the interaction models for later use for visualization
+m_frc_sexInt            <- outputList_frc$model_gaussian_sexInt
+m_frc_sexInt_changedRef <- outputList_frc$model_gaussian_sexInt_changedRef
+m_frc_ageInt            <- outputList_frc$model_gaussian_ageInt
+m_frc_ageInt_changedRef <- outputList_frc$model_gaussian_ageInt_changedRef
+m_frc_bmiInt            <- outputList_frc$model_gaussian_bmiInt
+m_frc_bmiInt_changedRef <- outputList_frc$model_gaussian_bmiInt_changedRef
+```
+
+
+# Metabolic - Insulin
+
+## Description
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+#| warning: false
+
+plot_variable(dat, "insulin", cut_extremeValues = FALSE)
+```
+
+## Model comparison
+
+Share of deviance explained (including p-values for testing the respective interaction model against the model without interaction):
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+outputList_ins <- compare_models("insulin")
+
+outputList_ins$tab_explainedDeviances %>% kable() %>% kable_styling()
+# outputList_ins$tab_effects %>% filter(!grepl("BMI", Model)) %>% kable() %>%
+#   kable_styling() %>% group_rows("Intervention by age", 3, 6)
+outputList_ins$gg_residuals
+mgcViz::gridPrint(outputList_ins$qq_gaussian, outputList_ins$qq_gaussianLog, outputList_ins$qq_gamma, nrow = 1)
+```
+
+## Final model (Gamma)
+
+##### Estimated effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+m_ins        <- outputList_ins$model_gamma
+
+APCtools::create_modelSummary(list("Insulin" = m_ins), digits = 3)[[1]] %>% kable_styling()
+APCtools::plot_linearEffects(m_ins)
+
+# save the interaction models for later use for visualization
+m_ins_sexInt            <- outputList_ins$model_gamma_sexInt
+m_ins_sexInt_changedRef <- outputList_ins$model_gamma_sexInt_changedRef
+m_ins_ageInt            <- outputList_ins$model_gamma_ageInt
+m_ins_ageInt_changedRef <- outputList_ins$model_gamma_ageInt_changedRef
+m_ins_bmiInt            <- outputList_ins$model_gamma_bmiInt
+m_ins_bmiInt_changedRef <- outputList_ins$model_gamma_bmiInt_changedRef
+```
+
+
+# Inflammation - TNFR2
+
+## Description
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+#| warning: false
+
+plot_variable(dat, "tnfr2", cut_extremeValues = FALSE)
+```
+
+## Model comparison
+
+Share of deviance explained (including p-values for testing the respective interaction model against the model without interaction):
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+outputList_tnfr2 <- compare_models("tnfr2")
+
+outputList_tnfr2$tab_explainedDeviances %>% kable() %>% kable_styling()
+# outputList_tnfr2$tab_effects %>% filter(!grepl("BMI", Model)) %>% kable() %>%
+#   kable_styling() %>% group_rows("Intervention by age", 3, 6)
+outputList_tnfr2$gg_residuals
+mgcViz::gridPrint(outputList_tnfr2$qq_gaussian, outputList_tnfr2$qq_gaussianLog, outputList_tnfr2$qq_gamma, nrow = 1)
+```
+
+## Final model (Gamma)
+
+##### Estimated effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+m_tnfr2        <- outputList_tnfr2$model_gamma
+
+APCtools::create_modelSummary(list("TNFR" = m_tnfr2), digits = 3)[[1]] %>% kable_styling()
+APCtools::plot_linearEffects(m_tnfr2)
+
+# save the interaction models for later use for visualization
+m_tnfr2_sexInt            <- outputList_tnfr2$model_gamma_sexInt
+m_tnfr2_sexInt_changedRef <- outputList_tnfr2$model_gamma_sexInt_changedRef
+m_tnfr2_ageInt            <- outputList_tnfr2$model_gamma_ageInt
+m_tnfr2_ageInt_changedRef <- outputList_tnfr2$model_gamma_ageInt_changedRef
+m_tnfr2_bmiInt            <- outputList_tnfr2$model_gamma_bmiInt
+m_tnfr2_bmiInt_changedRef <- outputList_tnfr2$model_gamma_bmiInt_changedRef
+```
+
+
+# Inflammation - IL6
+
+## Description
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+#| warning: false
+
+plot_variable(dat, "il6", cut_extremeValues = FALSE)
+```
+
+## Model comparison
+
+Share of deviance explained (including p-values for testing the respective interaction model against the model without interaction):
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+outputList_il6 <- compare_models("il6")
+
+outputList_il6$tab_explainedDeviances %>% kable() %>% kable_styling()
+# outputList_il6$tab_effects %>% filter(!grepl("BMI", Model)) %>% kable() %>%
+#   kable_styling() %>% group_rows("Intervention by age", 3, 6)
+outputList_il6$gg_residuals
+mgcViz::gridPrint(outputList_il6$qq_gaussian, outputList_il6$qq_gaussianLog, outputList_il6$qq_gamma, nrow = 1)
+```
+
+## Final model (Gamma)
+
+##### Estimated effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+m_il6        <- outputList_il6$model_gamma
+
+APCtools::create_modelSummary(list("IL6" = m_il6), digits = 3)[[1]] %>% kable_styling()
+APCtools::plot_linearEffects(m_il6)
+
+# save the interaction models for later use for visualization
+m_il6_sexInt            <- outputList_il6$model_gamma_sexInt
+m_il6_sexInt_changedRef <- outputList_il6$model_gamma_sexInt_changedRef
+m_il6_ageInt            <- outputList_il6$model_gamma_ageInt
+m_il6_ageInt_changedRef <- outputList_il6$model_gamma_ageInt_changedRef
+m_il6_bmiInt            <- outputList_il6$model_gamma_bmiInt
+m_il6_bmiInt_changedRef <- outputList_il6$model_gamma_bmiInt_changedRef
+```
+
+
+# Inflammation - hsCRP
+
+## Description
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+#| warning: false
+
+plot_variable(dat, "scrp", cut_extremeValues = FALSE)
+```
+
+## Model comparison
+
+Share of deviance explained (including p-values for testing the respective interaction model against the model without interaction):
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+outputList_scrp <- compare_models("scrp")
+
+outputList_scrp$tab_explainedDeviances %>% kable() %>% kable_styling()
+# outputList_scrp$tab_effects %>% kable() %>% kable_styling() %>%
+#   group_rows("Intervention by age", 3, 6) %>% group_rows("Intervention by BMI", 7, 10)
+outputList_scrp$gg_residuals
+mgcViz::gridPrint(outputList_scrp$qq_gaussian, outputList_scrp$qq_gaussianLog, outputList_scrp$qq_gamma, nrow = 1)
+```
+
+## Final model (Gamma)
+
+##### Estimated effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+m_scrp        <- outputList_scrp$model_gamma
+
+APCtools::create_modelSummary(list("hsCRP" = m_scrp), digits = 3)[[1]] %>% kable_styling()
+APCtools::plot_linearEffects(m_scrp)
+
+# save the interaction models for later use for visualization
+m_scrp_sexInt            <- outputList_scrp$model_gamma_sexInt
+m_scrp_sexInt_changedRef <- outputList_scrp$model_gamma_sexInt_changedRef
+m_scrp_ageInt            <- outputList_scrp$model_gamma_ageInt
+m_scrp_ageInt_changedRef <- outputList_scrp$model_gamma_ageInt_changedRef
+m_scrp_bmiInt            <- outputList_scrp$model_gamma_bmiInt
+m_scrp_bmiInt_changedRef <- outputList_scrp$model_gamma_bmiInt_changedRef
+```
+
+
+# Inflammation - RAGE
+
+## Description
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+#| warning: false
+
+plot_variable(dat, "rage", cut_extremeValues = FALSE)
+```
+
+## Model comparison
+
+Share of deviance explained (including p-values for testing the respective interaction model against the model without interaction):
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+outputList_rage <- compare_models("rage")
+
+outputList_rage$tab_explainedDeviances %>% kable() %>% kable_styling()
+# outputList_rage$tab_effects %>% kable() %>% kable_styling() %>%
+#   group_rows("Intervention by age", 3, 6) %>% group_rows("Intervention by BMI", 7, 10)
+outputList_rage$gg_residuals
+mgcViz::gridPrint(outputList_rage$qq_gaussian, outputList_rage$qq_gaussianLog, outputList_rage$qq_gamma, nrow = 1)
+```
+
+## Final model (log Gaussian)
+
+##### Estimated effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+m_rage        <- outputList_rage$model_gaussianLog
+
+APCtools:::extract_summary_linearEffects(m_rage) %>% 
+  mutate(coef_exp = exp(coef),
+         se_exp   = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = case_when(param == "(Intercept)" ~ "-",
+                                  TRUE                   ~ pvalue %>% round(4) %>% as.character()),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue) %>% 
+  kable() %>% 
+  kable_styling()
+APCtools::plot_linearEffects(m_rage)
+
+# save the interaction models for later use for visualization
+m_rage_sexInt            <- outputList_rage$model_gaussianLog_sexInt
+m_rage_sexInt_changedRef <- outputList_rage$model_gaussianLog_sexInt_changedRef
+m_rage_ageInt            <- outputList_rage$model_gaussianLog_ageInt
+m_rage_ageInt_changedRef <- outputList_rage$model_gaussianLog_ageInt_changedRef
+m_rage_bmiInt            <- outputList_rage$model_gaussianLog_bmiInt
+m_rage_bmiInt_changedRef <- outputList_rage$model_gaussianLog_bmiInt_changedRef
+```
+
+
+# Leaky gut - LBP
+
+## Description
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+#| warning: false
+
+plot_variable(dat, "lbp", cut_extremeValues = FALSE)
+```
+
+## Model comparison
+
+Share of deviance explained (including p-values for testing the respective interaction model against the model without interaction):
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+outputList_lbp <- compare_models("lbp")
+
+outputList_lbp$tab_explainedDeviances %>% kable() %>% kable_styling()
+# outputList_lbp$tab_effects %>% kable() %>% kable_styling() %>%
+#   group_rows("Intervention by age", 3, 6) %>% group_rows("Intervention by BMI", 7, 10)
+outputList_lbp$gg_residuals
+mgcViz::gridPrint(outputList_lbp$qq_gaussian, outputList_lbp$qq_gaussianLog, outputList_lbp$qq_gamma, nrow = 1)
+```
+
+## Final model (log Gaussian)
+
+##### Estimated effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+m_lbp        <- outputList_lbp$model_gaussianLog
+
+APCtools:::extract_summary_linearEffects(m_lbp) %>% 
+  mutate(coef_exp = exp(coef),
+         se_exp   = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = case_when(param == "(Intercept)" ~ "-",
+                                  TRUE                   ~ pvalue %>% round(4) %>% as.character()),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue) %>% 
+  kable() %>% 
+  kable_styling()
+APCtools::plot_linearEffects(m_lbp)
+
+# save the interaction models for later use for visualization
+m_lbp_sexInt            <- outputList_lbp$model_gaussianLog_sexInt
+m_lbp_sexInt_changedRef <- outputList_lbp$model_gaussianLog_sexInt_changedRef
+m_lbp_ageInt            <- outputList_lbp$model_gaussianLog_ageInt
+m_lbp_ageInt_changedRef <- outputList_lbp$model_gaussianLog_ageInt_changedRef
+m_lbp_bmiInt            <- outputList_lbp$model_gaussianLog_bmiInt
+m_lbp_bmiInt_changedRef <- outputList_lbp$model_gaussianLog_bmiInt_changedRef
+```
+
+
+# Leaky gut - FABP2
+
+## Description
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+#| warning: false
+
+plot_variable(dat, "fabp2", cut_extremeValues = FALSE)
+```
+
+## Model comparison
+
+Share of deviance explained (including p-values for testing the respective interaction model against the model without interaction):
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+outputList_fabp2 <- compare_models("fabp2")
+
+outputList_fabp2$tab_explainedDeviances %>% kable() %>% kable_styling()
+# outputList_fabp2$tab_effects %>% kable() %>% kable_styling() %>%
+#   group_rows("Intervention by age", 3, 6) %>% group_rows("Intervention by BMI", 7, 10)
+outputList_fabp2$gg_residuals
+mgcViz::gridPrint(outputList_fabp2$qq_gaussian, outputList_fabp2$qq_gaussianLog, outputList_fabp2$qq_gamma, nrow = 1)
+```
+
+## Final model (Gaussian)
+
+##### Estimated effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+m_fabp2        <- outputList_fabp2$model_gaussian
+
+APCtools::create_modelSummary(list("FABP2" = m_fabp2), digits = 3)[[1]] %>% kable_styling()
+APCtools::plot_linearEffects(m_fabp2)
+
+# save the interaction models for later use for visualization
+m_fabp2_sexInt            <- outputList_fabp2$model_gaussian_sexInt
+m_fabp2_sexInt_changedRef <- outputList_fabp2$model_gaussian_sexInt_changedRef
+m_fabp2_ageInt            <- outputList_fabp2$model_gaussian_ageInt
+m_fabp2_ageInt_changedRef <- outputList_fabp2$model_gaussian_ageInt_changedRef
+m_fabp2_bmiInt            <- outputList_fabp2$model_gaussian_bmiInt
+m_fabp2_bmiInt_changedRef <- outputList_fabp2$model_gaussian_bmiInt_changedRef
+```
+
+
+# Leaky gut - Zonulin
+
+## Description
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+#| warning: false
+
+plot_variable(dat, "zonulin", cut_extremeValues = FALSE)
+```
+
+## Model comparison
+
+Share of deviance explained (including p-values for testing the respective interaction model against the model without interaction):
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+outputList_zonulin <- compare_models("zonulin")
+
+outputList_zonulin$tab_explainedDeviances %>% kable() %>% kable_styling()
+# outputList_zonulin$tab_effects %>% kable() %>% kable_styling() %>%
+#   group_rows("Intervention by age", 3, 6) %>% group_rows("Intervention by BMI", 7, 10)
+outputList_zonulin$gg_residuals
+mgcViz::gridPrint(outputList_zonulin$qq_gaussian, outputList_zonulin$qq_gaussianLog, outputList_zonulin$qq_gamma, nrow = 1)
+```
+
+## Final model (Gaussian)
+
+##### Estimated effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+m_zonulin        <- outputList_zonulin$model_gaussian
+
+APCtools::create_modelSummary(list("Zonulin" = m_zonulin), digits = 3)[[1]] %>% kable_styling()
+APCtools::plot_linearEffects(m_zonulin)
+
+# save the interaction models for later use for visualization
+m_zonulin_sexInt            <- outputList_zonulin$model_gaussian_sexInt
+m_zonulin_sexInt_changedRef <- outputList_zonulin$model_gaussian_sexInt_changedRef
+m_zonulin_ageInt            <- outputList_zonulin$model_gaussian_ageInt
+m_zonulin_ageInt_changedRef <- outputList_zonulin$model_gaussian_ageInt_changedRef
+m_zonulin_bmiInt            <- outputList_zonulin$model_gaussian_bmiInt
+m_zonulin_bmiInt_changedRef <- outputList_zonulin$model_gaussian_bmiInt_changedRef
+```
+
+
+# SCRF - 2-Methylbutyric acid
+
+## Description
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+#| warning: false
+
+plot_variable(dat, "blood_methylbutyricAcid", cut_extremeValues = FALSE)
+```
+
+## Model comparison
+
+Share of deviance explained (including p-values for testing the respective interaction model against the model without interaction):
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+outputList_methylbutyric_acid2 <- compare_models("blood_methylbutyricAcid")
+
+outputList_methylbutyric_acid2$tab_explainedDeviances %>% kable() %>% kable_styling()
+# outputList_methylbutyric_acid2$tab_effects %>% kable() %>% kable_styling() %>%
+#   group_rows("Intervention by age", 3, 6) %>% group_rows("Intervention by BMI", 7, 10)
+outputList_methylbutyric_acid2$gg_residuals
+mgcViz::gridPrint(outputList_methylbutyric_acid2$qq_gaussian, outputList_methylbutyric_acid2$qq_gaussianLog, outputList_methylbutyric_acid2$qq_gamma, nrow = 1)
+```
+
+## Final model (log Gaussian)
+
+##### Estimated effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+m_methylbutyric_acid2        <- outputList_methylbutyric_acid2$model_gaussianLog
+
+APCtools:::extract_summary_linearEffects(m_methylbutyric_acid2) %>% 
+  mutate(coef_exp = exp(coef),
+         se_exp   = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = case_when(param == "(Intercept)" ~ "-",
+                                  TRUE                   ~ pvalue %>% round(4) %>% as.character()),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue) %>% 
+  kable() %>% 
+  kable_styling()
+APCtools::plot_linearEffects(m_methylbutyric_acid2)
+
+# save the interaction models for later use for visualization
+m_methylbutyric_acid2_sexInt            <- outputList_methylbutyric_acid2$model_gaussianLog_sexInt
+m_methylbutyric_acid2_sexInt_changedRef <- outputList_methylbutyric_acid2$model_gaussianLog_sexInt_changedRef
+m_methylbutyric_acid2_ageInt            <- outputList_methylbutyric_acid2$model_gaussianLog_ageInt
+m_methylbutyric_acid2_ageInt_changedRef <- outputList_methylbutyric_acid2$model_gaussianLog_ageInt_changedRef
+m_methylbutyric_acid2_bmiInt            <- outputList_methylbutyric_acid2$model_gaussianLog_bmiInt
+m_methylbutyric_acid2_bmiInt_changedRef <- outputList_methylbutyric_acid2$model_gaussianLog_bmiInt_changedRef
+```
+
+
+# SCRF - Acetic acid
+
+## Sensitivity analysis results
+
+All below results were estimated on the observed data, without specific outlier
+exclusion / handling.
+To check the influence of outliers on the results, the below models were re-estimated
+on the dataset in which outliers (= points above the threshold 'mean + 3*sd') were
+trimmed to the treshold 'mean + 3*sd'.
+These sensitivity results are not comprised in this document.
+The results based on the trimmed data were not substantially different from the original results.
+
+```{r}
+# # trim outliers to mean + 3*sd
+# upper_threshold <- median(dat$blood_aceticAcid) + 3*sd(dat$blood_aceticAcid)
+# 
+# dat <- dat %>% 
+#   mutate(blood_aceticAcid_trimmed = case_when(blood_aceticAcid < upper_threshold ~ blood_aceticAcid,
+#                                               TRUE                               ~ upper_threshold))
+# dat_model <- dat_model %>% 
+#   mutate(blood_aceticAcid_trimmed = case_when(blood_aceticAcid < upper_threshold ~ blood_aceticAcid,
+#                                               TRUE                               ~ upper_threshold))
+```
+
+
+## Description
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+#| warning: false
+
+plot_variable(dat, "blood_aceticAcid", cut_extremeValues = FALSE)
+```
+
+## Model comparison
+
+Share of deviance explained (including p-values for testing the respective interaction model against the model without interaction):
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+outputList_acetic_acid <- compare_models("blood_aceticAcid")
+
+outputList_acetic_acid$tab_explainedDeviances %>% kable() %>% kable_styling()
+# outputList_acetic_acid$tab_effects %>% kable() %>% kable_styling() %>%
+#   group_rows("Intervention by age", 3, 6) %>% group_rows("Intervention by BMI", 7, 10)
+outputList_acetic_acid$gg_residuals
+mgcViz::gridPrint(outputList_acetic_acid$qq_gaussian, outputList_acetic_acid$qq_gaussianLog, outputList_acetic_acid$qq_gamma, nrow = 1)
+```
+
+## Final model (Gamma)
+
+##### Estimated effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+m_acetic_acid        <- outputList_acetic_acid$model_gamma
+
+APCtools:::extract_summary_linearEffects(m_acetic_acid) %>% 
+  mutate(coef_exp = exp(coef),
+         se_exp   = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = case_when(param == "(Intercept)" ~ "-",
+                                  TRUE                   ~ pvalue %>% round(4) %>% as.character()),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue) %>% 
+  kable() %>% 
+  kable_styling()
+APCtools::plot_linearEffects(m_acetic_acid)
+
+# save the interaction models for later use for visualization
+m_acetic_acid_sexInt            <- outputList_acetic_acid$model_gamma_sexInt
+m_acetic_acid_sexInt_changedRef <- outputList_acetic_acid$model_gamma_sexInt_changedRef
+m_acetic_acid_ageInt            <- outputList_acetic_acid$model_gamma_ageInt
+m_acetic_acid_ageInt_changedRef <- outputList_acetic_acid$model_gamma_ageInt_changedRef
+m_acetic_acid_bmiInt            <- outputList_acetic_acid$model_gamma_bmiInt
+m_acetic_acid_bmiInt_changedRef <- outputList_acetic_acid$model_gamma_bmiInt_changedRef
+```
+
+
+# SCRF - Butyric acid
+
+## Sensitivity analysis results
+
+All below results were estimated on the observed data, without specific outlier
+exclusion / handling.
+To check the influence of outliers on the results, the below models were re-estimated
+on the dataset in which outliers (= points above the threshold 'mean + 3*sd') were
+trimmed to the treshold 'mean + 3*sd'.
+These sensitivity results are not comprised in this document.
+The results based on the trimmed data were not substantially different from the original results.
+
+```{r}
+# # trim outliers to mean + 3*sd
+# upper_threshold <- median(dat$blood_butyricAcid) + 3*sd(dat$blood_butyricAcid)
+# 
+# dat <- dat %>%
+#   mutate(blood_butyricAcid_trimmed = case_when(blood_butyricAcid < upper_threshold ~ blood_butyricAcid,
+#                                                TRUE                               ~ upper_threshold))
+# dat_model <- dat_model %>%
+#   mutate(blood_butyricAcid_trimmed = case_when(blood_butyricAcid < upper_threshold ~ blood_butyricAcid,
+#                                                TRUE                               ~ upper_threshold))
+```
+
+
+## Description
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+#| warning: false
+
+plot_variable(dat, "blood_butyricAcid", cut_extremeValues = FALSE)
+```
+
+## Model comparison
+
+Share of deviance explained (including p-values for testing the respective interaction model against the model without interaction):
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+outputList_butyric_acid <- compare_models("blood_butyricAcid")
+
+outputList_butyric_acid$tab_explainedDeviances %>% kable() %>% kable_styling()
+# outputList_butyric_acid$tab_effects %>% kable() %>% kable_styling() %>%
+#   group_rows("Intervention by age", 3, 6) %>% group_rows("Intervention by BMI", 7, 10)
+outputList_butyric_acid$gg_residuals
+mgcViz::gridPrint(outputList_butyric_acid$qq_gaussian, outputList_butyric_acid$qq_gaussianLog, outputList_butyric_acid$qq_gamma, nrow = 1)
+```
+
+## Final model (Gamma)
+
+##### Estimated effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+m_butyric_acid        <- outputList_butyric_acid$model_gamma
+
+APCtools:::extract_summary_linearEffects(m_butyric_acid) %>% 
+  mutate(coef_exp = exp(coef),
+         se_exp   = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = case_when(param == "(Intercept)" ~ "-",
+                                  TRUE                   ~ pvalue %>% round(4) %>% as.character()),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue) %>% 
+  kable() %>% 
+  kable_styling()
+APCtools::plot_linearEffects(m_butyric_acid)
+
+# save the interaction models for later use for visualization
+m_butyric_acid_sexInt            <- outputList_butyric_acid$model_gamma_sexInt
+m_butyric_acid_sexInt_changedRef <- outputList_butyric_acid$model_gamma_sexInt_changedRef
+m_butyric_acid_ageInt            <- outputList_butyric_acid$model_gamma_ageInt
+m_butyric_acid_ageInt_changedRef <- outputList_butyric_acid$model_gamma_ageInt_changedRef
+m_butyric_acid_bmiInt            <- outputList_butyric_acid$model_gamma_bmiInt
+m_butyric_acid_bmiInt_changedRef <- outputList_butyric_acid$model_gamma_bmiInt_changedRef
+```
+
+
+# SCRF - Hexanoic acid
+
+## Sensitivity analysis results
+
+All below results were estimated on the observed data, without specific outlier
+exclusion / handling.
+To check the influence of outliers on the results, the below models were re-estimated
+on the dataset in which outliers (= points above the threshold 'mean + 3*sd') were
+trimmed to the treshold 'mean + 3*sd'.
+These sensitivity results are not comprised in this document.
+The results based on the trimmed data were not substantially different from the original results.
+
+```{r}
+# # trim outliers to mean + 3*sd
+# upper_threshold <- median(dat$blood_hexanoicAcid) + 3*sd(dat$blood_hexanoicAcid)
+# 
+# dat <- dat %>%
+#   mutate(blood_hexanoicAcid_trimmed = case_when(blood_hexanoicAcid < upper_threshold ~ blood_hexanoicAcid,
+#                                                 TRUE                               ~ upper_threshold))
+# dat_model <- dat_model %>%
+#   mutate(blood_hexanoicAcid_trimmed = case_when(blood_hexanoicAcid < upper_threshold ~ blood_hexanoicAcid,
+#                                                 TRUE                               ~ upper_threshold))
+```
+
+
+## Description
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+#| warning: false
+
+plot_variable(dat, "blood_hexanoicAcid", cut_extremeValues = FALSE)
+```
+
+## Model comparison
+
+Share of deviance explained (including p-values for testing the respective interaction model against the model without interaction):
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+outputList_hexanoic_acid <- compare_models("blood_hexanoicAcid")
+
+outputList_hexanoic_acid$tab_explainedDeviances %>% kable() %>% kable_styling()
+# outputList_hexanoic_acid$tab_effects %>% kable() %>% kable_styling() %>%
+#   group_rows("Intervention by age", 3, 6) %>% group_rows("Intervention by BMI", 7, 10)
+outputList_hexanoic_acid$gg_residuals
+mgcViz::gridPrint(outputList_hexanoic_acid$qq_gaussian, outputList_hexanoic_acid$qq_gaussianLog, outputList_hexanoic_acid$qq_gamma, nrow = 1)
+```
+
+## Final model (Gaussian)
+
+##### Estimated effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+m_hexanoic_acid        <- outputList_hexanoic_acid$model_gaussian
+
+APCtools:::extract_summary_linearEffects(m_hexanoic_acid) %>% 
+  mutate(pvalue       = case_when(param == "(Intercept)" ~ "-",
+                                  TRUE                   ~ pvalue %>% round(4) %>% as.character()),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue) %>% 
+  kable() %>% 
+  kable_styling()
+APCtools::plot_linearEffects(m_hexanoic_acid)
+
+# save the interaction models for later use for visualization
+m_hexanoic_acid_sexInt            <- outputList_hexanoic_acid$model_gaussian_sexInt
+m_hexanoic_acid_sexInt_changedRef <- outputList_hexanoic_acid$model_gaussian_sexInt_changedRef
+m_hexanoic_acid_ageInt            <- outputList_hexanoic_acid$model_gaussian_ageInt
+m_hexanoic_acid_ageInt_changedRef <- outputList_hexanoic_acid$model_gaussian_ageInt_changedRef
+m_hexanoic_acid_bmiInt            <- outputList_hexanoic_acid$model_gaussian_bmiInt
+m_hexanoic_acid_bmiInt_changedRef <- outputList_hexanoic_acid$model_gaussian_bmiInt_changedRef
+```
+
+
+# SCRF - Isobutyric acid
+
+## Description
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+#| warning: false
+
+plot_variable(dat, "blood_isobutyricAcid", cut_extremeValues = FALSE)
+```
+
+## Model comparison
+
+Share of deviance explained (including p-values for testing the respective interaction model against the model without interaction):
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+outputList_isobutyric_acid <- compare_models("blood_isobutyricAcid")
+
+outputList_isobutyric_acid$tab_explainedDeviances %>% kable() %>% kable_styling()
+# outputList_isobutyric_acid$tab_effects %>% kable() %>% kable_styling() %>%
+#   group_rows("Intervention by age", 3, 6) %>% group_rows("Intervention by BMI", 7, 10)
+outputList_isobutyric_acid$gg_residuals
+mgcViz::gridPrint(outputList_isobutyric_acid$qq_gaussian, outputList_isobutyric_acid$qq_gaussianLog, outputList_isobutyric_acid$qq_gamma, nrow = 1)
+```
+
+## Final model (Gamma)
+
+##### Estimated effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+m_isobutyric_acid        <- outputList_isobutyric_acid$model_gamma
+
+APCtools:::extract_summary_linearEffects(m_isobutyric_acid) %>% 
+  mutate(coef_exp = exp(coef),
+         se_exp   = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = case_when(param == "(Intercept)" ~ "-",
+                                  TRUE                   ~ pvalue %>% round(4) %>% as.character()),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue) %>% 
+  kable() %>% 
+  kable_styling()
+APCtools::plot_linearEffects(m_isobutyric_acid)
+
+# save the interaction models for later use for visualization
+m_isobutyric_acid_sexInt            <- outputList_isobutyric_acid$model_gamma_sexInt
+m_isobutyric_acid_sexInt_changedRef <- outputList_isobutyric_acid$model_gamma_sexInt_changedRef
+m_isobutyric_acid_ageInt            <- outputList_isobutyric_acid$model_gamma_ageInt
+m_isobutyric_acid_ageInt_changedRef <- outputList_isobutyric_acid$model_gamma_ageInt_changedRef
+m_isobutyric_acid_bmiInt            <- outputList_isobutyric_acid$model_gamma_bmiInt
+m_isobutyric_acid_bmiInt_changedRef <- outputList_isobutyric_acid$model_gamma_bmiInt_changedRef
+```
+
+
+# SCRF - Isovaleric acid
+
+## Sensitivity analysis results
+
+All below results were estimated on the observed data, without specific outlier
+exclusion / handling.
+To check the influence of outliers on the results, the below models were re-estimated
+on the dataset in which outliers (= points above the threshold 'mean + 3*sd') were
+trimmed to the treshold 'mean + 3*sd'.
+These sensitivity results are not comprised in this document.
+The results based on the trimmed data were not substantially different from the original results.
+
+```{r}
+# # trim outliers to mean + 3*sd
+# upper_threshold <- median(dat$blood_isovalericAcid) + 3*sd(dat$blood_isovalericAcid)
+# 
+# dat <- dat %>%
+#   mutate(blood_isovalericAcid_trimmed = case_when(blood_isovalericAcid < upper_threshold ~ blood_isovalericAcid,
+#                                                   TRUE                               ~ upper_threshold))
+# dat_model <- dat_model %>%
+#   mutate(blood_isovalericAcid_trimmed = case_when(blood_isovalericAcid < upper_threshold ~ blood_isovalericAcid,
+#                                                   TRUE                               ~ upper_threshold))
+```
+
+
+## Description
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+#| warning: false
+
+plot_variable(dat, "blood_isovalericAcid", cut_extremeValues = FALSE)
+```
+
+## Model comparison
+
+Share of deviance explained (including p-values for testing the respective interaction model against the model without interaction):
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+outputList_isovaleric_acid <- compare_models("blood_isovalericAcid")
+
+outputList_isovaleric_acid$tab_explainedDeviances %>% kable() %>% kable_styling()
+# outputList_isovaleric_acid$tab_effects %>% kable() %>% kable_styling() %>%
+#   group_rows("Intervention by age", 3, 6) %>% group_rows("Intervention by BMI", 7, 10)
+outputList_isovaleric_acid$gg_residuals
+mgcViz::gridPrint(outputList_isovaleric_acid$qq_gaussian, outputList_isovaleric_acid$qq_gaussianLog, outputList_isovaleric_acid$qq_gamma, nrow = 1)
+```
+
+## Final model (Gamma)
+
+##### Estimated effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+m_isovaleric_acid        <- outputList_isovaleric_acid$model_gamma
+
+APCtools:::extract_summary_linearEffects(m_isovaleric_acid) %>% 
+  mutate(coef_exp = exp(coef),
+         se_exp   = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = case_when(param == "(Intercept)" ~ "-",
+                                  TRUE                   ~ pvalue %>% round(4) %>% as.character()),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue) %>% 
+  kable() %>% 
+  kable_styling()
+APCtools::plot_linearEffects(m_isovaleric_acid)
+
+# save the interaction models for later use for visualization
+m_isovaleric_acid_sexInt            <- outputList_isovaleric_acid$model_gamma_sexInt
+m_isovaleric_acid_sexInt_changedRef <- outputList_isovaleric_acid$model_gamma_sexInt_changedRef
+m_isovaleric_acid_ageInt            <- outputList_isovaleric_acid$model_gamma_ageInt
+m_isovaleric_acid_ageInt_changedRef <- outputList_isovaleric_acid$model_gamma_ageInt_changedRef
+m_isovaleric_acid_bmiInt            <- outputList_isovaleric_acid$model_gamma_bmiInt
+m_isovaleric_acid_bmiInt_changedRef <- outputList_isovaleric_acid$model_gamma_bmiInt_changedRef
+```
+
+
+# SCRF - Propionic acid
+
+## Sensitivity analysis results
+
+All below results were estimated on the observed data, without specific outlier
+exclusion / handling.
+To check the influence of outliers on the results, the below models were re-estimated
+on the dataset in which outliers (= points above the threshold 'mean + 3*sd') were
+trimmed to the treshold 'mean + 3*sd'.
+These sensitivity results are not comprised in this document.
+The results based on the trimmed data were not substantially different from the original results.
+
+```{r}
+# # trim outliers to mean + 3*sd
+# upper_threshold <- median(dat$blood_propionicAcid) + 3*sd(dat$blood_propionicAcid)
+# 
+# dat <- dat %>%
+#   mutate(blood_propionicAcid_trimmed = case_when(blood_propionicAcid < upper_threshold ~ blood_propionicAcid,
+#                                                  TRUE                               ~ upper_threshold))
+# dat_model <- dat_model %>%
+#   mutate(blood_propionicAcid_trimmed = case_when(blood_propionicAcid < upper_threshold ~ blood_propionicAcid,
+#                                                  TRUE                               ~ upper_threshold))
+```
+
+
+## Description
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+#| warning: false
+
+plot_variable(dat, "blood_propionicAcid", cut_extremeValues = FALSE)
+```
+
+## Model comparison
+
+Share of deviance explained (including p-values for testing the respective interaction model against the model without interaction):
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+outputList_propionic_acid <- compare_models("blood_propionicAcid")
+
+outputList_propionic_acid$tab_explainedDeviances %>% kable() %>% kable_styling()
+# outputList_propionic_acid$tab_effects %>% kable() %>% kable_styling() %>%
+#   group_rows("Intervention by age", 3, 6) %>% group_rows("Intervention by BMI", 7, 10)
+outputList_propionic_acid$gg_residuals
+mgcViz::gridPrint(outputList_propionic_acid$qq_gaussian, outputList_propionic_acid$qq_gaussianLog, outputList_propionic_acid$qq_gamma, nrow = 1)
+```
+
+## Final model (Gamma)
+
+##### Estimated effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+m_propionic_acid        <- outputList_propionic_acid$model_gamma
+
+APCtools:::extract_summary_linearEffects(m_propionic_acid) %>% 
+  mutate(coef_exp = exp(coef),
+         se_exp   = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = case_when(param == "(Intercept)" ~ "-",
+                                  TRUE                   ~ pvalue %>% round(4) %>% as.character()),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue) %>% 
+  kable() %>% 
+  kable_styling()
+APCtools::plot_linearEffects(m_propionic_acid)
+
+# save the interaction models for later use for visualization
+m_propionic_acid_sexInt            <- outputList_propionic_acid$model_gamma_sexInt
+m_propionic_acid_sexInt_changedRef <- outputList_propionic_acid$model_gamma_sexInt_changedRef
+m_propionic_acid_ageInt            <- outputList_propionic_acid$model_gamma_ageInt
+m_propionic_acid_ageInt_changedRef <- outputList_propionic_acid$model_gamma_ageInt_changedRef
+m_propionic_acid_bmiInt            <- outputList_propionic_acid$model_gamma_bmiInt
+m_propionic_acid_bmiInt_changedRef <- outputList_propionic_acid$model_gamma_bmiInt_changedRef
+```
+
+
+# SCRF - Valeric acid
+
+## Sensitivity analysis results
+
+All below results were estimated on the observed data, without specific outlier
+exclusion / handling.
+To check the influence of outliers on the results, the below models were re-estimated
+on the dataset in which outliers (= points above the threshold 'mean + 3*sd') were
+trimmed to the treshold 'mean + 3*sd'.
+These sensitivity results are not comprised in this document.
+The results based on the trimmed data were not substantially different from the original results.
+
+```{r}
+# # trim outliers to mean + 3*sd
+# upper_threshold <- median(dat$blood_valericAcid) + 3*sd(dat$blood_valericAcid)
+# 
+# dat <- dat %>%
+#   mutate(blood_valericAcid_trimmed = case_when(blood_valericAcid < upper_threshold ~ blood_valericAcid,
+#                                                TRUE                                ~ upper_threshold))
+# dat_model <- dat_model %>%
+#   mutate(blood_valericAcid_trimmed = case_when(blood_valericAcid < upper_threshold ~ blood_valericAcid,
+#                                                TRUE                                ~ upper_threshold))
+```
+
+
+## Description
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+#| warning: false
+
+plot_variable(dat, "blood_valericAcid", cut_extremeValues = FALSE)
+```
+
+## Model comparison
+
+Share of deviance explained (including p-values for testing the respective interaction model against the model without interaction):
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+outputList_valeric_acid <- compare_models("blood_valericAcid")
+
+outputList_valeric_acid$tab_explainedDeviances %>% kable() %>% kable_styling()
+# outputList_valeric_acid$tab_effects %>% kable() %>% kable_styling() %>%
+#   group_rows("Intervention by age", 3, 6) %>% group_rows("Intervention by BMI", 7, 10)
+outputList_valeric_acid$gg_residuals
+mgcViz::gridPrint(outputList_valeric_acid$qq_gaussian, outputList_valeric_acid$qq_gaussianLog, outputList_valeric_acid$qq_gamma, nrow = 1)
+```
+
+## Final model (Gaussian)
+
+##### Estimated effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 4
+
+m_valeric_acid        <- outputList_valeric_acid$model_gaussian
+
+APCtools:::extract_summary_linearEffects(m_valeric_acid) %>% 
+  mutate(pvalue       = case_when(param == "(Intercept)" ~ "-",
+                                  TRUE                   ~ pvalue %>% round(4) %>% as.character()),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue) %>% 
+  kable() %>% 
+  kable_styling()
+APCtools::plot_linearEffects(m_valeric_acid)
+
+# save the interaction models for later use for visualization
+m_valeric_acid_sexInt            <- outputList_valeric_acid$model_gaussian_sexInt
+m_valeric_acid_sexInt_changedRef <- outputList_valeric_acid$model_gaussian_sexInt_changedRef
+m_valeric_acid_ageInt            <- outputList_valeric_acid$model_gaussian_ageInt
+m_valeric_acid_ageInt_changedRef <- outputList_valeric_acid$model_gaussian_ageInt_changedRef
+m_valeric_acid_bmiInt            <- outputList_valeric_acid$model_gaussian_bmiInt
+m_valeric_acid_bmiInt_changedRef <- outputList_valeric_acid$model_gaussian_bmiInt_changedRef
+```
+
+
+# Overview table of all models
+
+```{r}
+# create a joint vector of all variables
+model_names <- c(metabolic_markers, inflammation_markers, leakyGut_markers)
+# create a model list
+model_list <- list("Fructosamine" = m_frc,
+                   "Glucose"      = m_glc,
+                   "Insulin"      = m_ins,
+                   "IL-6"         = m_il6,
+                   "hsCRP"        = m_scrp,
+                   "sTNFR-2"      = m_tnfr2,
+                   "sRAGE"        = m_rage,
+                   "LBP"          = m_lbp,
+                   "FABP-2"       = m_fabp2,
+                   "Zonulin"      = m_zonulin)
+model_sexInt_list <- list("Fructosamine" = list(m_frc_sexInt, m_frc_sexInt_changedRef),
+                          "Glucose"      = list(m_glc_sexInt, m_glc_sexInt_changedRef),
+                          "Insulin"      = list(m_ins_sexInt, m_ins_sexInt_changedRef),
+                          "IL-6"         = list(m_il6_sexInt, m_il6_sexInt_changedRef),
+                          "hsCRP"        = list(m_scrp_sexInt, m_scrp_sexInt_changedRef),
+                          "sTNFR-2"      = list(m_tnfr2_sexInt, m_tnfr2_sexInt_changedRef),
+                          "sRAGE"        = list(m_rage_sexInt, m_rage_sexInt_changedRef),
+                          "LBP"          = list(m_lbp_sexInt, m_lbp_sexInt_changedRef),
+                          "FABP-2"       = list(m_fabp2_sexInt, m_fabp2_sexInt_changedRef),
+                          "Zonulin"      = list(m_zonulin_sexInt, m_zonulin_sexInt_changedRef))
+model_ageInt_list <- list("Fructosamine" = list(m_frc_ageInt, m_frc_ageInt_changedRef),
+                          "Glucose"      = list(m_glc_ageInt, m_glc_ageInt_changedRef),
+                          "Insulin"      = list(m_ins_ageInt, m_ins_ageInt_changedRef),
+                          "IL-6"         = list(m_il6_ageInt, m_il6_ageInt_changedRef),
+                          "hsCRP"        = list(m_scrp_ageInt, m_scrp_ageInt_changedRef),
+                          "sTNFR-2"      = list(m_tnfr2_ageInt, m_tnfr2_ageInt_changedRef),
+                          "sRAGE"        = list(m_rage_ageInt, m_rage_ageInt_changedRef),
+                          "LBP"          = list(m_lbp_ageInt, m_lbp_ageInt_changedRef),
+                          "FABP-2"       = list(m_fabp2_ageInt, m_fabp2_ageInt_changedRef),
+                          "Zonulin"      = list(m_zonulin_ageInt, m_zonulin_ageInt_changedRef))
+model_bmiInt_list <- list("Fructosamine" = list(m_frc_bmiInt, m_frc_bmiInt_changedRef),
+                          "Glucose"      = list(m_glc_bmiInt, m_glc_bmiInt_changedRef),
+                          "Insulin"      = list(m_ins_bmiInt, m_ins_bmiInt_changedRef),
+                          "IL-6"         = list(m_il6_bmiInt, m_il6_bmiInt_changedRef),
+                          "hsCRP"        = list(m_scrp_bmiInt, m_scrp_bmiInt_changedRef),
+                          "sTNFR-2"      = list(m_tnfr2_bmiInt, m_tnfr2_bmiInt_changedRef),
+                          "sRAGE"        = list(m_rage_bmiInt, m_rage_bmiInt_changedRef),
+                          "LBP"          = list(m_lbp_bmiInt, m_lbp_bmiInt_changedRef),
+                          "FABP-2"       = list(m_fabp2_bmiInt, m_fabp2_bmiInt_changedRef),
+                          "Zonulin"      = list(m_zonulin_bmiInt, m_zonulin_bmiInt_changedRef))
+# create a lookup list for the final model type
+modelType_list <- list("Fructosamine" = "Gaussian",
+                       "Glucose"      = "Gaussian",
+                       "Insulin"      = "Gamma",
+                       "IL-6"         = "Gamma",
+                       "hsCRP"        = "Gamma",
+                       "sTNFR-2"      = "Gamma",
+                       "sRAGE"        = "log Gaussian",
+                       "LBP"          = "log Gaussian",
+                       "FABP-2"       = "Gaussian",
+                       "Zonulin"      = "Gaussian")
+
+
+# overview table
+data.frame(Model              = names(model_list),
+           Model_type         = unlist(modelType_list, use.names = FALSE),
+           Deviance_explained = sapply(model_list, function(x) { paste0(round(100 * summary(x)$dev.expl, 1), "%") }, USE.NAMES = FALSE) %>% unname()) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
+
+# Joint plot of all effects
+
+```{r prepare all model results in one dataset}
+# create a results table with all effects
+modelResults_list <- lapply(names(model_names), function(x) {
+  
+  variable   <- model_names[x] %>% unname()
+  model      <- model_list[[x]]
+  model_type <- modelType_list[[x]]
+  
+  log_wasApplied <- (model_type %in% c("Gamma", "log Gaussian"))
+  
+  results_dat <- summary(model)$p.table %>% 
+    as.data.frame() %>% 
+    mutate(parameter   = row.names(.),
+           param_group = case_when(parameter %in% c("interventionFresh", "interventionPasteurized") ~ "intervention",
+                                   grepl("carry_over", parameter)                                   ~ "carry-over",
+                                   grepl("phase", parameter)                                        ~ "phase",
+                                   grepl("gender", parameter)                                       ~ "gender",
+                                   grepl("bmi", parameter)                                          ~ "BMI",
+                                   grepl("age", parameter)                                          ~ "age",
+                                   TRUE                                                             ~ parameter)) %>% 
+    dplyr::rename(estimate   = "Estimate",
+                  se         = "Std. Error") %>% 
+    mutate(model      = x,
+           model_type = model_type,
+           CI_lower   = estimate - qnorm(0.975) * se,
+           CI_upper   = estimate + qnorm(0.975) * se)
+  
+  if (!log_wasApplied) { # standardize the effects by the standard deviation of the response variable
+    results_dat <- results_dat %>% 
+      mutate(y_sd = sd(dat_model[[variable]], na.rm = TRUE),
+             estimate_standardized = estimate / y_sd,
+             se_standardized       = se / y_sd,
+             CI_lower_standardized = estimate_standardized - qnorm(0.975) * se_standardized,
+             CI_upper_standardized = estimate_standardized + qnorm(0.975) * se_standardized)
+
+  } else { # exponentiate the effects
+    results_dat <- results_dat %>% 
+      mutate(exp_estimate = exp(estimate),
+             exp_CIlower  = exp(CI_lower),
+             exp_CIupper  = exp(CI_upper),
+             y_sd = NA)
+  }
+  
+  results_dat <- results_dat %>% 
+    select(model, model_type, param_group, parameter, y_sd, estimate, CI_lower, CI_upper, contains("standardized"), contains("exp"))
+  row.names(results_dat) <- NULL
+  
+  return(results_dat)
+})
+results_dat <- modelResults_list %>% bind_rows() %>% 
+  mutate(model       = factor(model, levels = names(model_names)),
+         model_group = case_when(model %in% names(metabolic_markers)    ~ "metabolites",
+                                 model %in% names(inflammation_markers) ~ "inflammation",
+                                 model %in% names(leakyGut_markers)     ~ "leaky gut"),
+         model_group = factor(model_group, levels = names(col_vector)))
+```
+
+
+## Intervention effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+
+# 1) effects of Gaussian models
+ylim_gaussian <- c(-1,1) * max(abs(c(results_dat$CI_lower_standardized[results_dat$parameter != "(Intercept)"],
+                                     results_dat$CI_upper_standardized[results_dat$parameter != "(Intercept)"])), na.rm = TRUE)
+ylim_gaussianInt <- c(-.5, .5)
+gg_gaussian <- results_dat %>% 
+  filter(!grepl("acid", model),
+         model_type  == "Gaussian",
+         param_group == "intervention") %>% 
+  mutate(parameter = factor(parameter, levels = c("interventionFresh", "interventionPasteurized"),
+                            labels = c("fresh intervention", "pasteurized intervention")),
+         model     = factor(model, levels = levels(model),
+                            labels = levels(model) %>% gsub(pattern = " \\(Blood)", replacement = ""))) %>% 
+  ggplot(aes(x = model, y = estimate_standardized, color = model_group)) +
+  geom_hline(yintercept = 0, linetype = 2, col = "gray30") +
+  geom_pointrange(aes(ymin = CI_lower_standardized, ymax = CI_upper_standardized)) +
+  geom_point() +
+  scale_y_continuous("standardized estimate", limits = ylim_gaussianInt,
+                     breaks = c(-.4,-.2,0,.2,.4),
+                     labels = c("-0.4", "-0.2", "0", "+0.2", "+0.4")) +
+  scale_color_manual(values = col_vector) +
+  facet_wrap(~ parameter) +
+  ggtitle("Intervention effects in Normal models") +
+  theme(axis.text.x        = element_text(hjust = 1, angle = 45),
+        axis.title.x       = element_blank(),
+        panel.grid.minor.y = element_line(color = "gray96"),
+        panel.grid.major.x = element_blank(),
+        legend.position    = "none")
+gg_gaussian
+
+
+# 2) effects of log Gaussian and Gamma models
+ylim_log <- c(min(results_dat$exp_CIlower[results_dat$parameter != "(Intercept)"], na.rm = TRUE),
+              max(results_dat$exp_CIupper[results_dat$parameter != "(Intercept)"], na.rm = TRUE))
+ylim_logInt <- c(.7,1.3)
+gg_exp <- results_dat %>% 
+  filter(!grepl("acid", model),
+         model_type  != "Gaussian",
+         param_group == "intervention") %>% 
+  mutate(parameter = factor(parameter, levels = c("interventionFresh", "interventionPasteurized"),
+                            labels = c("fresh intervention", "pasteurized intervention")),
+         model     = factor(model, levels = levels(model),
+                            labels = levels(model) %>% gsub(pattern = " \\(Blood)", replacement = ""))) %>% 
+  ggplot(aes(x = model, y = exp_estimate, color = model_group)) +
+  geom_hline(yintercept = 1, linetype = 2, col = "gray30") +
+  geom_pointrange(aes(ymin = exp_CIlower, ymax = exp_CIupper)) +
+  geom_point() +
+  scale_y_continuous("estimate, on log2 scale", trans = "log2", limits = ylim_logInt,
+                     breaks = c(.6, .8, 1, 1.2, 1.4),
+                     labels = c("-40%", "-20%", "0", "+20%", "+40%"),
+                     minor_breaks = c(.7, .9, 1.1, 1.3)) +
+  scale_color_manual(values = col_vector) +
+  facet_wrap(~ parameter) +
+  ggtitle("Intervention effects in log Normal and Gamma models") +
+  theme(axis.text.x        = element_text(hjust = 1, angle = 45),
+        axis.title.x       = element_blank(),
+        panel.grid.minor.y = element_line(color = "gray96"),
+        panel.grid.major.x = element_blank(),
+        legend.position    = "none")
+gg_exp
+```
+
+
+## Phase, gender, age and BMI effects
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+
+# 1) effects of Gaussian models
+results_dat %>% 
+  filter(model_type  == "Gaussian",
+         param_group %in% c("phase", "gender", "age", "BMI")) %>% 
+  mutate(parameter = factor(parameter, levels = c("phasephase 2", "genderW", "age_centered50", "bmi_centered25"))) %>% 
+  ggplot(aes(x = model, y = estimate_standardized, color = model_group)) +
+  geom_hline(yintercept = 0, linetype = 2, col = "gray30") +
+  geom_pointrange(aes(ymin = CI_lower_standardized, ymax = CI_upper_standardized)) +
+  geom_point() +
+  ylim(ylim_gaussian) +
+  scale_color_manual(values = col_vector) +
+  facet_wrap(~ parameter) +
+  ggtitle("Covariate effects in Normal models") +
+  theme(axis.text.x     = element_text(hjust = 1, angle = 45),
+        axis.title.x    = element_blank(),
+        legend.position = "none")
+
+
+# 2) effects of log Gaussian and Gamma models
+results_dat %>% 
+  filter(model_type  != "Gaussian",
+         param_group %in% c("phase", "gender", "age", "BMI")) %>% 
+  mutate(parameter = factor(parameter, levels = c("phasephase 2", "genderW", "age_centered50", "bmi_centered25"))) %>% 
+  ggplot(aes(x = model, y = exp_estimate, color = model_group)) +
+  geom_hline(yintercept = 1, linetype = 2, col = "gray30") +
+  geom_pointrange(aes(ymin = exp_CIlower, ymax = exp_CIupper)) +
+  geom_point() +
+  scale_y_continuous("exponentiated estimate on log2 scale", trans = "log2", limits = ylim_log) +
+  scale_color_manual(values = col_vector) +
+  facet_wrap(~ parameter) +
+  ggtitle("Covariate effects in log Normal and Gamma models") +
+  theme(axis.text.x     = element_text(hjust = 1, angle = 45),
+        axis.title.x    = element_blank(),
+        legend.position = "none")
+```
+
+## Interactions: Intervention by sex
+
+```{r}
+# create a results table with all effects
+modelResults_sexInt_list <- lapply(names(model_names), function(x) {
+
+  variable         <- model_names[x] %>% unname()
+  model            <- model_sexInt_list[[x]][[1]]
+  model_changedRef <- model_sexInt_list[[x]][[2]]
+  model_type       <- modelType_list[[x]]
+
+  log_wasApplied <- (model_type %in% c("Gamma", "log Gaussian"))
+
+  results_dat1 <- summary(model)$p.table %>% as.data.frame() %>%
+    mutate(parameter   = row.names(.)) %>%
+    filter(grepl("intervention", parameter),
+           !grepl(":", parameter)) %>% 
+    mutate(gender = levels(dat_model$gender)[1])
+  results_dat2 <- summary(model_changedRef)$p.table %>% as.data.frame() %>%
+    mutate(parameter   = row.names(.)) %>%
+    filter(grepl("intervention", parameter),
+           !grepl(":", parameter)) %>% 
+    mutate(gender = levels(dat_model$gender)[2])
+  results_dat <- results_dat1 %>% dplyr::bind_rows(results_dat2) %>% 
+    dplyr::rename(estimate   = "Estimate",
+                  se         = "Std. Error",
+                  pvalue     = "Pr(>|t|)") %>%
+    mutate(model      = x,
+           model_type = model_type,
+           CI_lower   = estimate - qnorm(0.975) * se,
+           CI_upper   = estimate + qnorm(0.975) * se)
+
+  if (!log_wasApplied) { # standardize the effects by the standard deviation of the respnse variable
+    results_dat <- results_dat %>%
+      mutate(y_sd = sd(dat_model[[variable]], na.rm = TRUE),
+             estimate_standardized = estimate / y_sd,
+             se_standardized       = se / y_sd,
+             CI_lower_standardized = estimate_standardized - qnorm(0.975) * se_standardized,
+             CI_upper_standardized = estimate_standardized + qnorm(0.975) * se_standardized)
+
+  } else { # exponentiate the effects
+    results_dat <- results_dat %>%
+      mutate(exp_estimate = exp(estimate),
+             exp_CIlower  = exp(CI_lower),
+             exp_CIupper  = exp(CI_upper))
+  }
+
+  results_dat <- results_dat %>%
+    select(model, model_type, gender, parameter, estimate, CI_lower, CI_upper, contains("standardized"), contains("exp"), pvalue)
+  row.names(results_dat) <- NULL
+
+  return(results_dat)
+})
+results_dat_sexInt <- modelResults_sexInt_list %>% bind_rows() %>%
+  mutate(model       = factor(model, levels = names(model_names)),
+         model_group = case_when(model %in% names(metabolic_markers)    ~ "metabolites",
+                                 model %in% names(inflammation_markers) ~ "inflammation",
+                                 model %in% names(leakyGut_markers)     ~ "leaky gut"),
+         model_group  = factor(model_group, levels = names(col_vector)),
+         xCoord_shift = case_when(gender == min(gender) ~ -0.15,
+                                  TRUE                  ~ 0.15))
+```
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+
+# 1) effects of Gaussian models
+ylim_gaussianInt <- c(-.8, .8)
+plot_dat <- results_dat_sexInt %>% 
+  filter(model_type  == "Gaussian") %>% 
+  mutate(parameter = factor(parameter, levels = c("interventionFresh", "interventionPasteurized"),
+                            labels = c("fresh intervention", "pasteurized intervention")),
+         model     = droplevels(model),
+         model     = factor(model, levels = levels(model),
+                            labels = levels(model) %>% gsub(pattern = " \\(Blood)", replacement = "")),
+         model_xCoord = as.numeric(model) + xCoord_shift,
+         gender       = factor(gender, levels = c("M", "W"), labels = c("male", "female")))
+
+ylim_gaussianInt <- c(-.8, .8)
+gg_gaussian_sexInt <- plot_dat %>% 
+  filter(!grepl("acid", model)) %>% 
+  ggplot(aes(x = model_xCoord, y = estimate_standardized, color = model_group, fill = model_group)) +
+  geom_hline(yintercept = 0, linetype = 2, col = "gray30") +
+  geom_pointrange(aes(ymin = CI_lower_standardized, ymax = CI_upper_standardized, shape = gender), size = 0.25) +
+  scale_x_continuous(breaks = 1:length(levels(plot_dat$model)), labels = levels(plot_dat$model)) +
+  scale_y_continuous("standardized estimate", limits = ylim_gaussianInt,
+                     breaks = c(-.8,-.4,0,.4,.8),
+                     labels = c("-0.8", "-0.4", "0", "+0.4", "+0.8")) +
+  scale_color_manual(values = col_vector, guide = "none") +
+  scale_fill_manual(values = col_vector, guide = "none") +
+  scale_shape_manual("sex", values = c(25,24)) +
+  facet_wrap(~ parameter) +
+  ggtitle("sex-specific intervention effects in Normal models") +
+  theme(axis.text.x        = element_text(hjust = 1, angle = 45),
+        axis.title.x       = element_blank(),
+        panel.grid.minor.y = element_line(color = "gray96"),
+        panel.grid.major.x = element_blank(),
+        legend.position    = "bottom")
+gg_gaussian_sexInt
+
+
+# 2) effects of log Gaussian and Gamma models
+ylim_logInt <- c(.5,1.6)
+plot_dat <- results_dat_sexInt %>% 
+  filter(model_type  != "Gaussian") %>% 
+  mutate(parameter = factor(parameter, levels = c("interventionFresh", "interventionPasteurized"),
+                            labels = c("fresh intervention", "pasteurized intervention")),
+         model     = droplevels(model),
+         model     = factor(model, levels = levels(model),
+                            labels = levels(model) %>% gsub(pattern = " \\(Blood)", replacement = "")),
+         model_xCoord = as.numeric(model) + xCoord_shift,
+         gender       = factor(gender, levels = c("M", "W"), labels = c("male", "female")))
+
+ylim_logInt <- c(.6,1.4)
+gg_exp_sexInt <- plot_dat %>% 
+  filter(!grepl("acid", model)) %>% 
+  ggplot(aes(x = model_xCoord, y = exp_estimate, color = model_group, fill = model_group)) +
+  geom_hline(yintercept = 1, linetype = 2, col = "gray30") +
+  geom_pointrange(aes(ymin = exp_CIlower, ymax = exp_CIupper, shape = gender), size = 0.25) +
+  scale_x_continuous(breaks = 1:length(levels(plot_dat$model)), labels = levels(plot_dat$model)) +
+  scale_y_continuous("estimate, on log2 scale", trans = "log2", limits = ylim_logInt,
+                     breaks = c(.6, .8, 1, 1.2, 1.4, 1.6),
+                     labels = c("-40%", "-20%", "0", "+20%", "+40%", "+60%"),
+                     minor_breaks = c(.5, .7, .9, 1.1, 1.3, 1.5)) +
+  scale_color_manual(values = col_vector, guide = "none") +
+  scale_fill_manual(values = col_vector, guide = "none") +
+  scale_shape_manual("sex", values = c(25,24)) +
+  facet_wrap(~ parameter) +
+  ggtitle("sex-specific intervention effects in log Normal and Gamma models") +
+  theme(axis.text.x        = element_text(hjust = 1, angle = 45),
+        axis.title.x       = element_blank(),
+        panel.grid.minor.y = element_line(color = "gray96"),
+        panel.grid.major.x = element_blank(),
+        legend.position    = "bottom")
+gg_exp_sexInt
+```
+
+
+## Interactions: Intervention by age
+
+```{r}
+# create a results table with all effects
+modelResults_ageInt_list <- lapply(names(model_names), function(x) {
+
+  variable         <- model_names[x] %>% unname()
+  model            <- model_ageInt_list[[x]][[1]]
+  model_changedRef <- model_ageInt_list[[x]][[2]]
+  model_type       <- modelType_list[[x]]
+
+  log_wasApplied <- (model_type %in% c("Gamma", "log Gaussian"))
+
+  results_dat1 <- summary(model)$p.table %>% as.data.frame() %>%
+    mutate(parameter   = row.names(.)) %>%
+    filter(grepl("intervention", parameter),
+           !grepl(":", parameter)) %>% 
+    mutate(age_group = levels(dat_model$age_cat)[1])
+  results_dat2 <- summary(model_changedRef)$p.table %>% as.data.frame() %>%
+    mutate(parameter   = row.names(.)) %>%
+    filter(grepl("intervention", parameter),
+           !grepl(":", parameter)) %>% 
+    mutate(age_group = levels(dat_model$age_cat)[2])
+  results_dat <- results_dat1 %>% dplyr::bind_rows(results_dat2) %>% 
+    dplyr::rename(estimate   = "Estimate",
+                  se         = "Std. Error",
+                  pvalue     = "Pr(>|t|)") %>%
+    mutate(model      = x,
+           model_type = model_type,
+           CI_lower   = estimate - qnorm(0.975) * se,
+           CI_upper   = estimate + qnorm(0.975) * se)
+
+  if (!log_wasApplied) { # standardize the effects by the standard deviation of the respnse variable
+    results_dat <- results_dat %>%
+      mutate(y_sd = sd(dat_model[[variable]], na.rm = TRUE),
+             estimate_standardized = estimate / y_sd,
+             se_standardized       = se / y_sd,
+             CI_lower_standardized = estimate_standardized - qnorm(0.975) * se_standardized,
+             CI_upper_standardized = estimate_standardized + qnorm(0.975) * se_standardized)
+
+  } else { # exponentiate the effects
+    results_dat <- results_dat %>%
+      mutate(exp_estimate = exp(estimate),
+             exp_CIlower  = exp(CI_lower),
+             exp_CIupper  = exp(CI_upper))
+  }
+
+  results_dat <- results_dat %>%
+    select(model, model_type, age_group, parameter, estimate, CI_lower, CI_upper, contains("standardized"), contains("exp"), pvalue)
+  row.names(results_dat) <- NULL
+
+  return(results_dat)
+})
+results_dat_ageInt <- modelResults_ageInt_list %>% bind_rows() %>%
+  mutate(model       = factor(model, levels = names(model_names)),
+         model_group = case_when(model %in% names(metabolic_markers)    ~ "metabolites",
+                                 model %in% names(inflammation_markers) ~ "inflammation",
+                                 model %in% names(leakyGut_markers)     ~ "leaky gut"),
+         model_group  = factor(model_group, levels = names(col_vector)),
+         xCoord_shift = case_when(age_group == min(age_group) ~ -0.15,
+                                  TRUE                        ~ 0.15))
+```
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+
+# 1) effects of Gaussian models
+ylim_gaussianInt <- c(-.8, .8)
+plot_dat <- results_dat_ageInt %>% 
+  filter(model_type  == "Gaussian") %>% 
+  mutate(parameter = factor(parameter, levels = c("interventionFresh", "interventionPasteurized"),
+                            labels = c("fresh intervention", "pasteurized intervention")),
+         model     = droplevels(model),
+         model     = factor(model, levels = levels(model),
+                            labels = levels(model) %>% gsub(pattern = " \\(Blood)", replacement = "")),
+         model_xCoord = as.numeric(model) + xCoord_shift)
+
+ylim_gaussianInt <- c(-.8, .8)
+gg_gaussian_ageInt <- plot_dat %>% 
+  filter(!grepl("acid", model)) %>% 
+  ggplot(aes(x = model_xCoord, y = estimate_standardized, color = model_group, fill = model_group)) +
+  geom_hline(yintercept = 0, linetype = 2, col = "gray30") +
+  geom_pointrange(aes(ymin = CI_lower_standardized, ymax = CI_upper_standardized, shape = age_group), size = 0.25) +
+  scale_x_continuous(breaks = 1:length(levels(plot_dat$model)), labels = levels(plot_dat$model)) +
+  scale_y_continuous("standardized estimate", limits = ylim_gaussianInt,
+                     breaks = c(-.8,-.4,0,.4,.8),
+                     labels = c("-0.8", "-0.4", "0", "+0.4", "+0.8")) +
+  scale_color_manual(values = col_vector, guide = "none") +
+  scale_fill_manual(values = col_vector, guide = "none") +
+  scale_shape_manual("age group", values = c(25,24)) +
+  facet_wrap(~ parameter) +
+  ggtitle("age-specific Intervention effects in Normal models") +
+  theme(axis.text.x        = element_text(hjust = 1, angle = 45),
+        axis.title.x       = element_blank(),
+        panel.grid.minor.y = element_line(color = "gray96"),
+        panel.grid.major.x = element_blank(),
+        legend.position    = "bottom")
+gg_gaussian_ageInt
+
+
+# 2) effects of log Gaussian and Gamma models
+ylim_logInt <- c(.5,1.5)
+plot_dat <- results_dat_ageInt %>% 
+  filter(model_type  != "Gaussian") %>% 
+  mutate(parameter = factor(parameter, levels = c("interventionFresh", "interventionPasteurized"),
+                            labels = c("fresh intervention", "pasteurized intervention")),
+         model     = droplevels(model),
+         model     = factor(model, levels = levels(model),
+                            labels = levels(model) %>% gsub(pattern = " \\(Blood)", replacement = "")),
+         model_xCoord = as.numeric(model) + xCoord_shift)
+
+ylim_logInt <- c(.6,1.4)
+gg_exp_ageInt <- plot_dat %>% 
+  filter(!grepl("acid", model)) %>% 
+  ggplot(aes(x = model_xCoord, y = exp_estimate, color = model_group, fill = model_group)) +
+  geom_hline(yintercept = 1, linetype = 2, col = "gray30") +
+  geom_pointrange(aes(ymin = exp_CIlower, ymax = exp_CIupper, shape = age_group), size = 0.25) +
+  scale_x_continuous(breaks = 1:length(levels(plot_dat$model)), labels = levels(plot_dat$model)) +
+  scale_y_continuous("estimate, on log2 scale", trans = "log2", limits = ylim_logInt,
+                     breaks = c(.6, .8, 1, 1.2, 1.4),
+                     labels = c("-40%", "-20%", "0", "+20%", "+40%"),
+                     minor_breaks = c(.5, .7, .9, 1.1, 1.3, 1.5)) +
+  scale_color_manual(values = col_vector, guide = "none") +
+  scale_fill_manual(values = col_vector, guide = "none") +
+  scale_shape_manual("age group", values = c(25,24)) +
+  facet_wrap(~ parameter) +
+  ggtitle("age-specific Intervention effects in log Normal and Gamma models") +
+  theme(axis.text.x        = element_text(hjust = 1, angle = 45),
+        axis.title.x       = element_blank(),
+        panel.grid.minor.y = element_line(color = "gray96"),
+        panel.grid.major.x = element_blank(),
+        legend.position    = "bottom")
+gg_exp_ageInt
+```
+
+
+## Interactions: Intervention by BMI
+
+```{r}
+# create a results table with all effects
+modelResults_bmiInt_list <- lapply(names(model_names), function(x) {
+  
+  variable         <- model_names[x] %>% unname()
+  model            <- model_bmiInt_list[[x]][[1]]
+  model_changedRef <- model_bmiInt_list[[x]][[2]]
+  model_type       <- modelType_list[[x]]
+
+  log_wasApplied <- (model_type %in% c("Gamma", "log Gaussian"))
+
+  results_dat1 <- summary(model)$p.table %>% as.data.frame() %>%
+    mutate(parameter   = row.names(.)) %>%
+    filter(grepl("intervention", parameter),
+           !grepl(":", parameter)) %>% 
+    mutate(bmi_group = levels(dat_model$bmi_cat)[1])
+  results_dat2 <- summary(model_changedRef)$p.table %>% as.data.frame() %>%
+    mutate(parameter   = row.names(.)) %>%
+    filter(grepl("intervention", parameter),
+           !grepl(":", parameter)) %>% 
+    mutate(bmi_group = levels(dat_model$bmi_cat)[2])
+  results_dat <- results_dat1 %>% dplyr::bind_rows(results_dat2) %>% 
+    dplyr::rename(estimate   = "Estimate",
+                  se         = "Std. Error",
+                  pvalue     = "Pr(>|t|)") %>%
+    mutate(model      = x,
+           model_type = model_type,
+           CI_lower   = estimate - qnorm(0.975) * se,
+           CI_upper   = estimate + qnorm(0.975) * se)
+
+  if (!log_wasApplied) { # standardize the effects by the standard deviation of the respnse variable
+    results_dat <- results_dat %>%
+      mutate(y_sd = sd(dat_model[[variable]], na.rm = TRUE),
+             estimate_standardized = estimate / y_sd,
+             se_standardized       = se / y_sd,
+             CI_lower_standardized = estimate_standardized - qnorm(0.975) * se_standardized,
+             CI_upper_standardized = estimate_standardized + qnorm(0.975) * se_standardized)
+
+  } else { # exponentiate the effects
+    results_dat <- results_dat %>%
+      mutate(exp_estimate = exp(estimate),
+             exp_CIlower  = exp(CI_lower),
+             exp_CIupper  = exp(CI_upper))
+  }
+
+  results_dat <- results_dat %>%
+    select(model, model_type, bmi_group, parameter, estimate, CI_lower, CI_upper, contains("standardized"), contains("exp"), pvalue)
+  row.names(results_dat) <- NULL
+
+  return(results_dat)
+})
+results_dat_bmiInt <- modelResults_bmiInt_list %>% bind_rows() %>%
+  mutate(model       = factor(model, levels = names(model_names)),
+         model_group = case_when(model %in% names(metabolic_markers)    ~ "metabolites",
+                                 model %in% names(inflammation_markers) ~ "inflammation",
+                                 model %in% names(leakyGut_markers)     ~ "leaky gut"),
+         model_group  = factor(model_group, levels = names(col_vector)),
+         xCoord_shift = case_when(bmi_group == min(bmi_group) ~ -0.15,
+                                  TRUE                        ~ 0.15))
+```
+
+```{r}
+#| fig.width: 8
+#| fig.height: 5
+
+# 1) effects of Gaussian models
+ylim_gaussianInt <- c(-.8, .8)
+plot_dat <- results_dat_bmiInt %>% 
+  filter(model_type  == "Gaussian") %>% 
+  mutate(parameter = factor(parameter, levels = c("interventionFresh", "interventionPasteurized"),
+                            labels = c("fresh intervention", "pasteurized intervention")),
+         model     = droplevels(model),
+         model     = factor(model, levels = levels(model),
+                            labels = levels(model) %>% gsub(pattern = " \\(Blood)", replacement = "")),
+         model_xCoord = as.numeric(model) + xCoord_shift)
+
+ylim_gaussianInt <- c(-.8, .8)
+gg_gaussian_bmiInt <- plot_dat %>% 
+  filter(!grepl("acid", model)) %>% 
+  ggplot(aes(x = model_xCoord, y = estimate_standardized, color = model_group, fill = model_group)) +
+  geom_hline(yintercept = 0, linetype = 2, col = "gray30") +
+  geom_pointrange(aes(ymin = CI_lower_standardized, ymax = CI_upper_standardized, shape = bmi_group), size = 0.25) +
+  scale_x_continuous(breaks = 1:length(levels(plot_dat$model)), labels = levels(plot_dat$model)) +
+  scale_y_continuous("standardized estimate", limits = ylim_gaussianInt,
+                     breaks = c(-.8,-.4,0,.4,.8),
+                     labels = c("-0.8", "-0.4", "0", "+0.4", "+0.8")) +
+  scale_color_manual(values = col_vector, guide = "none") +
+  scale_fill_manual(values = col_vector, guide = "none") +
+  scale_shape_manual("BMI group", values = c(25,24)) +
+  facet_wrap(~ parameter) +
+  ggtitle("BMI-specific Intervention effects in Normal models") +
+  theme(axis.text.x        = element_text(hjust = 1, angle = 45),
+        axis.title.x       = element_blank(),
+        panel.grid.minor.y = element_line(color = "gray96"),
+        panel.grid.major.x = element_blank(),
+        legend.position    = "bottom")
+gg_gaussian_bmiInt
+
+
+# 2) effects of log Gaussian and Gamma models
+ylim_logInt <- c(.5,2)
+plot_dat <- results_dat_bmiInt %>% 
+  filter(model_type  != "Gaussian") %>% 
+  mutate(parameter = factor(parameter, levels = c("interventionFresh", "interventionPasteurized"),
+                            labels = c("fresh intervention", "pasteurized intervention")),
+         model     = droplevels(model),
+         model     = factor(model, levels = levels(model),
+                            labels = levels(model) %>% gsub(pattern = " \\(Blood)", replacement = "")),
+         model_xCoord = as.numeric(model) + xCoord_shift)
+
+ylim_logInt <- c(.6,1.4)
+gg_exp_bmiInt <- plot_dat %>% 
+  filter(!grepl("acid", model)) %>% 
+  ggplot(aes(x = model_xCoord, y = exp_estimate, color = model_group, fill = model_group)) +
+  geom_hline(yintercept = 1, linetype = 2, col = "gray30") +
+  geom_pointrange(aes(ymin = exp_CIlower, ymax = exp_CIupper, shape = bmi_group), size = 0.25) +
+  scale_x_continuous(breaks = 1:length(levels(plot_dat$model)), labels = levels(plot_dat$model)) +
+  scale_y_continuous("estimate, on log2 scale", trans = "log2", limits = ylim_logInt,
+                     breaks = c(.6, .8, 1, 1.2, 1.4, 1.6, 1.8, 2),
+                     labels = c("-40%", "-20%", "0", "+20%", "+40%", "+60%", "+80%", "+100%"),
+                     minor_breaks = c(.5, .7, .9, 1.1, 1.3, 1.5, 1.7, 1.9)) +
+  scale_color_manual(values = col_vector, guide = "none") +
+  scale_fill_manual(values = col_vector, guide = "none") +
+  scale_shape_manual("BMI group", values = c(25,24)) +
+  facet_wrap(~ parameter) +
+  ggtitle("BMI-specific Intervention effects in log Normal and Gamma models") +
+  theme(axis.text.x        = element_text(hjust = 1, angle = 45),
+        axis.title.x       = element_blank(),
+        panel.grid.minor.y = element_line(color = "gray96"),
+        panel.grid.major.x = element_blank(),
+        legend.position    = "bottom")
+gg_exp_bmiInt
+```
+
+
+# Corrected p-values for interaction effects
+
+For the interaction effects, correct for multiple testing by applying the Benjamini-Hochberg correction.
+The correction is applied individually, once for the sex / the age / the BMI interaction models.
+
+```{r}
+# sex
+results_dat_sexInt <- results_dat_sexInt %>% 
+  mutate(pvalue_corrected   = p.adjust(pvalue, method = "BH") %>% round(4),
+         pvalue_significant = ifelse(pvalue_corrected < 0.05, "yes", "no"))
+
+results_dat_sexInt %>% 
+  select(model, model_type, gender, parameter, pvalue_corrected, pvalue_significant) %>% 
+  kable() %>% 
+  kable_styling()
+
+# age
+results_dat_ageInt <- results_dat_ageInt %>% 
+  mutate(pvalue_corrected   = p.adjust(pvalue, method = "BH") %>% round(4),
+         pvalue_significant = ifelse(pvalue_corrected < 0.05, "yes", "no"))
+
+results_dat_ageInt %>% 
+  select(model, model_type, age_group, parameter, pvalue_corrected, pvalue_significant) %>% 
+  kable() %>% 
+  kable_styling()
+
+# BMI
+results_dat_bmiInt <- results_dat_bmiInt %>% 
+  mutate(pvalue_corrected   = p.adjust(pvalue, method = "BH") %>% round(4),
+         pvalue_significant = ifelse(pvalue_corrected < 0.05, "yes", "no"))
+
+results_dat_bmiInt %>% 
+  select(model, model_type, bmi_group, parameter, pvalue_corrected, pvalue_significant) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
+
+# Figures for publication
+
+## Full results
+
+```{r}
+#| column: page
+#| fig-width: 12
+#| fig-height: 15
+
+layout <- "
+AB
+CD
+EF
+GH
+"
+gg_gaussian + theme(axis.text.x = element_blank()) +
+  gg_exp + theme(axis.text.x = element_blank()) +
+  gg_gaussian_sexInt + ggtitle("sex-specific intervention effects") + theme(strip.text = element_blank(), axis.text.x = element_blank()) +
+  gg_exp_sexInt + ggtitle("sex-specific intervention effects") + theme(strip.text = element_blank(), axis.text.x = element_blank()) +
+  gg_gaussian_ageInt + ggtitle("age-specific intervention effects") + theme(strip.text = element_blank(), axis.text.x = element_blank()) +
+  gg_exp_ageInt + ggtitle("age-specific intervention effects") + theme(strip.text = element_blank(), axis.text.x = element_blank()) +
+  gg_gaussian_bmiInt + ggtitle("BMI-specific intervention effects") + theme(strip.text = element_blank()) +
+  gg_exp_bmiInt + ggtitle("BMI-specific intervention effects") + theme(strip.text = element_blank()) +
+  patchwork::plot_layout(design = layout)
+# ggsave("FigureS4_modelResults_mainMarkers_full.png", width = 12, height = 15)
+```
+
+
+## Joint figure of main effects and (p-value) significant interactions
+
+significance referring to the uncorrected p-values. Only displaying such interaction effects where the effect is significant in exactly one strata of the two.
+
+```{r}
+#| column: page
+#| fig-width: 12
+#| message: false
+
+# define the coords of each model along the x-axis.
+# Since some have multiple significant interaction terms we create more space around them.
+models_xCoords <- list("Gaussian"     = c("Fructosamine" = 1,
+                                          "Glucose"      = 2.2,
+                                          "FABP-2"       = 3.3,
+                                          "Zonulin"      = 4),
+                       "non-Gaussian" = c("Insulin"      = 1,
+                                          "IL-6"         = 1.9,
+                                          "hsCRP"        = 3,
+                                          "sTNFR-2"      = 4.1,
+                                          "sRAGE"        = 5.1,
+                                          "LBP"          = 6))
+
+# prepare the interaction datasets for the blood models
+plot_dat_ageInt <- results_dat_ageInt %>%
+  group_by(model, parameter) %>% 
+  filter(sum(pvalue < 0.05) == 1) %>% 
+  ungroup() %>% 
+  mutate(parameter  = case_when(parameter == "interventionFresh" ~ "fresh intervention",
+                                parameter == "interventionPasteurized" ~ "pasteurized intervention",
+                                TRUE ~ parameter),
+         param_type = paste0("for ages ", age_group),
+         param_type2 = case_when(age_group == min(age_group) ~ "interaction effect lower subgroup",
+                                  TRUE                       ~ "interaction effect higher subgroup"),
+         # model      = factor(model, levels = levels(plot_dat_gaussian$model)),
+         xCoord_shift = case_when(age_group == min(age_group) ~ -0.2,
+                                  TRUE                        ~ 0.2),
+         CI_alpha     = 0.3)
+plot_dat_sexInt <- results_dat_sexInt %>%
+  group_by(model, parameter) %>% 
+  filter(sum(pvalue < 0.05) == 1) %>% 
+  ungroup() %>% 
+  mutate(parameter  = case_when(parameter == "interventionFresh" ~ "fresh intervention",
+                                parameter == "interventionPasteurized" ~ "pasteurized intervention",
+                                TRUE ~ parameter),
+         param_type = case_when(gender == "M" ~ "for males",
+                                TRUE          ~ "for females"),
+         param_type2 = case_when(gender == min(gender) ~ "interaction effect lower subgroup",
+                                  TRUE                 ~ "interaction effect higher subgroup"),
+         # model      = factor(model, levels = levels(plot_dat_gaussian$model)),
+         xCoord_shift = case_when(gender == min(gender) & (model == "Insulin") ~ -0.2,
+                                  model == "Insulin"                           ~ 0.2,
+                                  gender == min(gender) ~ -0.6,
+                                  TRUE                  ~ 0.6),
+         CI_alpha     = 0.3)
+plot_dat_bmiInt <- results_dat_bmiInt %>%
+  group_by(model, parameter) %>% 
+  filter(sum(pvalue < 0.05) == 1) %>% 
+  ungroup() %>% 
+  mutate(parameter  = case_when(parameter == "interventionFresh" ~ "fresh intervention",
+                                parameter == "interventionPasteurized" ~ "pasteurized intervention",
+                                TRUE ~ parameter),
+         param_type = paste0("for BMIs ", bmi_group),
+         param_type2 = case_when(bmi_group == min(bmi_group) ~ "interaction effect lower subgroup",
+                                  TRUE                       ~ "interaction effect higher subgroup"),
+         # model      = factor(model, levels = levels(plot_dat_gaussian$model)),
+         xCoord_shift = case_when(bmi_group == min(bmi_group) & (model == "Insulin") ~ -0.2,
+                                  model == "Insulin"                                 ~ 0.2,
+                                  bmi_group == min(bmi_group) ~ -0.4,
+                                  TRUE                        ~ 0.4),
+         CI_alpha     = 0.3)
+```
+
+
+```{r}
+#| column: page
+#| fig-width: 12
+#| fig-height: 4.5
+
+### prepare all datasets for the plots
+plot_dat_gaussian <- results_dat %>% 
+  filter(model_type  == "Gaussian",
+         param_group == "intervention") %>% 
+  mutate(parameter  = factor(parameter, levels = c("interventionFresh", "interventionPasteurized"),
+                             labels = c("fresh intervention", "pasteurized intervention")),
+         param_type = "overall",
+         param_type2 = "main effect",
+         # model      = factor(model, levels = levels(plot_dat_gaussian$model)),
+         model_xCoord = models_xCoords[["Gaussian"]][as.character(model)]) %>% 
+  dplyr::bind_rows(plot_dat_ageInt %>% filter(model_type == "Gaussian")) %>% 
+  dplyr::bind_rows(plot_dat_sexInt %>% filter(model_type == "Gaussian")) %>% 
+  dplyr::bind_rows(plot_dat_bmiInt %>% filter(model_type == "Gaussian")) %>% 
+  filter(!grepl("acid", model)) %>% 
+  mutate(param_type = factor(param_type, levels = c("overall",
+                                                    "for ages 21-49", "for ages 50-69",
+                                                    "for BMIs [18, 25)", "for BMIs [25, 31]",
+                                                    "for males", "for females")),
+         param_type2 = factor(param_type2, levels = c("main effect", "interaction effect lower subgroup", "interaction effect higher subgroup")),
+         # model     = factor(model, levels = levels(plot_dat_exp$model)),
+         # model     = droplevels(model),
+         model_xCoord = case_when(is.na(xCoord_shift) ~ models_xCoords[["Gaussian"]][as.character(model)],
+                                  TRUE                ~ models_xCoords[["Gaussian"]][as.character(model)] + xCoord_shift))
+plot_dat_gaussian_signif <- plot_dat_gaussian %>% filter(pvalue_corrected < 0.1)
+plot_dat_exp <- results_dat %>% 
+  filter(model_type  != "Gaussian",
+         param_group == "intervention") %>% 
+  mutate(parameter = factor(parameter, levels = c("interventionFresh", "interventionPasteurized"),
+                            labels = c("fresh intervention", "pasteurized intervention")),
+         param_type = "overall",
+         param_type2 = "main effect") %>% 
+  dplyr::bind_rows(plot_dat_ageInt %>% filter(model_type != "Gaussian")) %>% 
+  dplyr::bind_rows(plot_dat_sexInt %>% filter(model_type != "Gaussian")) %>% 
+  dplyr::bind_rows(plot_dat_bmiInt %>% filter(model_type != "Gaussian")) %>% 
+  filter(!grepl("acid", model)) %>% 
+  mutate(param_type = factor(param_type, levels = c("overall",
+                                                    "for ages 21-49", "for ages 50-69",
+                                                    "for BMIs [18, 25)", "for BMIs [25, 31]",
+                                                    "for males", "for females")),
+         param_type2 = factor(param_type2, levels = c("main effect", "interaction effect lower subgroup", "interaction effect higher subgroup")),
+         # model     = factor(model, levels = levels(plot_dat_exp$model)),
+         # model     = droplevels(model),
+         model_xCoord = case_when(is.na(xCoord_shift) ~ models_xCoords[["non-Gaussian"]][as.character(model)],
+                                  TRUE                ~ models_xCoords[["non-Gaussian"]][as.character(model)] + xCoord_shift))
+plot_dat_exp_signif <- plot_dat_exp %>% filter(pvalue_corrected < 0.1)
+
+
+### plots
+xlim_gaussian <- range(plot_dat_gaussian$model_xCoord)
+xlim_exp      <- range(plot_dat_exp$model_xCoord)
+
+# prepare the plot for additive effects
+gg_gaussian <- plot_dat_gaussian %>% 
+  ggplot(aes(x = model_xCoord, y = estimate_standardized, color = param_type, fill = param_type)) +
+  geom_hline(yintercept = 0, linetype = 2, col = "gray35") +
+  geom_linerange(aes(ymin = CI_lower_standardized, ymax = CI_upper_standardized, alpha = param_type2)) +
+  geom_point(aes(shape = param_type2, size = param_type2)) +
+  # geom_point(data = plot_dat_gaussian_signif, aes(y = 1.6), shape = 4, size = 2.5, stroke = 2, show.legend = FALSE) +
+  ggtitle("Gaussian models") +
+  scale_x_continuous(breaks = unname(models_xCoords[["Gaussian"]]), labels = names(models_xCoords[["Gaussian"]]),
+                     limits = xlim_gaussian) +
+  scale_y_continuous("standardized estimate", limits = c(-.8,.8),
+                     breaks       = c(-.8,-.4,0,.4,.8),
+                     labels       = c("-0.8", "-0.4", "0", "+0.4", "+0.8"),
+                     minor_breaks = c(-.6, -.2, .2, .6)) +
+  scale_color_manual("effect type", values = c("gray35", "#A09E54", "#A09E54", "#52A382", "#52A382", "#B876BC", "#B876BC")) +
+  scale_fill_manual("effect type", values = c("gray35", "#A09E54", "#A09E54", "#52A382", "#52A382", "#B876BC", "#B876BC")) +
+  scale_shape_manual("effect type", values = c(19, 25, 24, 25, 24, 25, 24)) +
+  scale_alpha_manual(values = c(1, .3, .3), guide = "none") +
+  scale_size_manual(values = c(3, 1.5, 1.5), guide = "none") +
+  facet_wrap(~ parameter) +
+  theme_minimal(base_size = 14) +
+  theme(plot.title         = element_blank(),
+        plot.subtitle      = element_text(hjust = 0.5, size = 10),
+        axis.text.x        = element_text(hjust = 1, angle = 45),
+        axis.title.x       = element_blank(),
+        axis.title.y       = element_text(size = 12),
+        panel.grid.minor.y = element_line(color = "gray96"),
+        panel.grid.major.x = element_blank(),
+        panel.grid.minor.x = element_blank(),
+        strip.text         = element_blank(),
+        strip.background   = element_blank(),
+        legend.position    = "none")
+
+
+# prepare the plot for exponential effects
+gg_exp <- plot_dat_exp %>% 
+  mutate(exp_CIupper = case_when(exp_CIupper > 1.5 ~ 1.5,
+                                 TRUE              ~ exp_CIupper)) %>% 
+  ggplot(aes(x = model_xCoord, y = exp_estimate, color = param_type, fill = param_type)) +
+  geom_hline(yintercept = 1, linetype = 2, col = "gray35") +
+  geom_linerange(aes(ymin = exp_CIlower, ymax = exp_CIupper, alpha = param_type2)) +
+  geom_point(aes(shape = param_type, size = param_type2)) +
+  # geom_point(data = plot_dat_exp_signif, aes(y = 1.6), shape = 4, size = 2.5, stroke = 2, show.legend = FALSE) +
+  ggtitle("log Normal & Gamma models") +
+  scale_x_continuous(breaks = unname(models_xCoords[["non-Gaussian"]]), labels = names(models_xCoords[["non-Gaussian"]]),
+                     limits = xlim_exp) +
+  scale_y_continuous("estimate, on log2 scale", trans = "log2", limits = c(.6,1.4),
+                     breaks = c(.6, .8, 1, 1.2, 1.4),
+                     labels = c("-40%", "-20%", "0", "+20%", "+40%"),
+                     minor_breaks = c(.7, .9, 1.1, 1.3)) +
+  scale_color_manual("effect type", values = c("gray35", "#A09E54", "#A09E54", "#52A382", "#52A382", "#B876BC", "#B876BC")) +
+  scale_fill_manual("effect type", values = c("gray35", "#A09E54", "#A09E54", "#52A382", "#52A382", "#B876BC", "#B876BC")) +
+  scale_shape_manual("effect type", values = c(19, 25, 24, 25, 24, 25, 24)) +
+  scale_alpha_manual(values = c(1, .3, .3), guide = "none") +
+  scale_size_manual(values = c(3, 1.5, 1.5), guide = "none") +
+  guides(color = guide_legend(nrow = 1)) +
+  facet_wrap(~ parameter) +
+  theme_minimal(base_size = 14) +
+  theme(plot.title         = element_blank(),
+        plot.subtitle      = element_text(hjust = 0.5, size = 10),
+        axis.text.x        = element_text(hjust = 1, angle = 45),
+        axis.title.x       = element_blank(),
+        axis.title.y       = element_text(size = 12),
+        panel.grid.minor.y = element_line(color = "gray96"),
+        panel.grid.major.x = element_blank(),
+        panel.grid.minor.x = element_blank(),
+        strip.text         = element_blank(),
+        strip.background   = element_blank(),
+        legend.position    = "bottom")
+
+
+# separate the plot title and the facet titles to plot it in a fancy version all above both plots
+gg_titleGaussian <- data.frame("param" = rep(c("A","B"), times = 2),
+           "int"   = rep(c("fresh intervention","pasteurized intervention"), each = 2),
+           "value" = 1) %>% 
+  ggplot() +
+  geom_hline(aes(col = int, yintercept = value), lwd = 2) +
+  facet_wrap(~ int) +
+  scale_color_manual(values = c("#1F78B4", "#FF7F00")) +
+  labs(tag = "(A)") +
+  theme_minimal(base_size = 14) +
+  theme(plot.tag.location = "plot",
+        plot.tag          = element_text(size = 18),
+        panel.grid  = element_blank(),
+        axis.text   = element_blank(),
+        legend.position = "none")
+gg_titleExp <- gg_titleGaussian +
+  labs(tag = "(B)")
+
+# joint plot
+layout <- "
+AB
+CD
+EE
+"
+(gg_titleGaussian + gg_titleExp + gg_gaussian + gg_exp + guide_area()) +
+  patchwork::plot_layout(nrow = 2, ncol = 2, widths = c(.425,.575), heights = c(.01, 1),
+                         axis_titles = "collect", guides = "collect", design = layout)
+# ggsave("Figure4_modelResults_joint.png", width = 12, height = 4.5)
+```
+
+
+## Same figure including blood pressure models
+
+```{r}
+# read the results datasets from the blood pressure models
+results_dat_bp        <- read.csv("4_resultsDat_bloodPressureModels.csv")
+results_dat_bp_sexInt <- read.csv("4_resultsDat_sexInt_bloodPressureModels.csv")
+results_dat_bp_ageInt <- read.csv("4_resultsDat_ageInt_bloodPressureModels.csv")
+results_dat_bp_bmiInt <- read.csv("4_resultsDat_bmiInt_bloodPressureModels.csv")
+```
+
+```{r}
+#| column: page
+#| fig-width: 12
+#| message: false
+
+# define the coords of each model along the x-axis.
+# Since some have multiple significant interaction terms we create more space around them.
+models_xCoords <- list("Gaussian"     = c("Fructosamine" = 1,
+                                          "Glucose"      = 2.2,
+                                          "FABP-2"       = 3.3,
+                                          "Zonulin"      = 4),
+                       "non-Gaussian" = c("Insulin"      = 1,
+                                          "IL-6"         = 1.9,
+                                          "hsCRP"        = 3,
+                                          "sTNFR-2"      = 4.1,
+                                          "sRAGE"        = 5.1,
+                                          "LBP"          = 6,
+                                          "Systolic"     = 7,
+                                          "Diastolic"    = 8))
+
+# prepare the interaction datasets for the blood models
+plot_dat_ageInt <- results_dat_ageInt %>%
+  dplyr::bind_rows(results_dat_bp_ageInt) %>% 
+  group_by(model, parameter) %>% 
+  filter(sum(pvalue < 0.05) == 1) %>% 
+  ungroup() %>% 
+  mutate(parameter  = case_when(parameter == "interventionFresh" ~ "fresh intervention",
+                                parameter == "interventionPasteurized" ~ "pasteurized intervention",
+                                TRUE ~ parameter),
+         param_type = paste0("for ages ", age_group),
+         param_type2 = case_when(age_group == min(age_group) ~ "interaction effect lower subgroup",
+                                  TRUE                       ~ "interaction effect higher subgroup"),
+         # model      = factor(model, levels = levels(plot_dat_gaussian$model)),
+         xCoord_shift = case_when(age_group == min(age_group) ~ -0.2,
+                                  TRUE                        ~ 0.2),
+         CI_alpha     = 0.3)
+plot_dat_sexInt <- results_dat_sexInt %>%
+  dplyr::bind_rows(results_dat_bp_sexInt) %>% 
+  group_by(model, parameter) %>% 
+  filter(sum(pvalue < 0.05) == 1) %>% 
+  ungroup() %>% 
+  mutate(parameter  = case_when(parameter == "interventionFresh" ~ "fresh intervention",
+                                parameter == "interventionPasteurized" ~ "pasteurized intervention",
+                                TRUE ~ parameter),
+         param_type = case_when(gender == "M" ~ "for males",
+                                TRUE          ~ "for females"),
+         param_type2 = case_when(gender == min(gender) ~ "interaction effect lower subgroup",
+                                  TRUE                 ~ "interaction effect higher subgroup"),
+         # model      = factor(model, levels = levels(plot_dat_gaussian$model)),
+         xCoord_shift = case_when(gender == min(gender) & (model == "Insulin")  ~ -0.2,
+                                  model  == "Insulin"                           ~ 0.2,
+                                  gender == min(gender) & (model == "Systolic") & (parameter == "fresh intervention") ~ -0.4,
+                                  (model == "Systolic") & (parameter == "fresh intervention") ~ 0.4,
+                                  gender == min(gender) ~ -0.6,
+                                  TRUE                  ~ 0.6),
+         CI_alpha     = 0.3)
+plot_dat_bmiInt <- results_dat_bmiInt %>%
+  dplyr::bind_rows(results_dat_bp_bmiInt) %>% 
+  group_by(model, parameter) %>% 
+  filter(sum(pvalue < 0.05) == 1) %>% 
+  ungroup() %>% 
+  mutate(parameter  = case_when(parameter == "interventionFresh" ~ "fresh intervention",
+                                parameter == "interventionPasteurized" ~ "pasteurized intervention",
+                                TRUE ~ parameter),
+         param_type = paste0("for BMIs ", bmi_group),
+         param_type2 = case_when(bmi_group == min(bmi_group) ~ "interaction effect lower subgroup",
+                                  TRUE                       ~ "interaction effect higher subgroup"),
+         # model      = factor(model, levels = levels(plot_dat_gaussian$model)),
+         xCoord_shift = case_when(bmi_group == min(bmi_group) & (model == "Insulin") ~ -0.2,
+                                  model == "Insulin"                                 ~ 0.2,
+                                  bmi_group == min(bmi_group) ~ -0.4,
+                                  TRUE                        ~ 0.4),
+         CI_alpha     = 0.3)
+```
+
+
+```{r}
+#| column: page
+#| fig-width: 12
+#| fig-height: 4.5
+
+### prepare all datasets for the plots
+plot_dat_gaussian <- results_dat %>% 
+  filter(model_type  == "Gaussian",
+         param_group == "intervention") %>% 
+  mutate(parameter  = factor(parameter, levels = c("interventionFresh", "interventionPasteurized"),
+                             labels = c("fresh intervention", "pasteurized intervention")),
+         param_type = "overall",
+         param_type2 = "main effect",
+         # model      = factor(model, levels = levels(plot_dat_gaussian$model)),
+         model_xCoord = models_xCoords[["Gaussian"]][as.character(model)]) %>% 
+  dplyr::bind_rows(plot_dat_ageInt %>% filter(model_type == "Gaussian")) %>% 
+  dplyr::bind_rows(plot_dat_sexInt %>% filter(model_type == "Gaussian")) %>% 
+  dplyr::bind_rows(plot_dat_bmiInt %>% filter(model_type == "Gaussian")) %>% 
+  filter(!grepl("acid", model)) %>% 
+  mutate(param_type = factor(param_type, levels = c("overall",
+                                                    "for ages 21-49", "for ages 50-69",
+                                                    "for BMIs [18, 25)", "for BMIs [25, 31]",
+                                                    "for males", "for females")),
+         param_type2 = factor(param_type2, levels = c("main effect", "interaction effect lower subgroup", "interaction effect higher subgroup")),
+         # model     = factor(model, levels = levels(plot_dat_exp$model)),
+         # model     = droplevels(model),
+         model_xCoord = case_when(is.na(xCoord_shift) ~ models_xCoords[["Gaussian"]][as.character(model)],
+                                  TRUE                ~ models_xCoords[["Gaussian"]][as.character(model)] + xCoord_shift))
+plot_dat_gaussian_signif <- plot_dat_gaussian %>% filter(pvalue_corrected < 0.1)
+plot_dat_exp <- results_dat %>% 
+  dplyr::bind_rows(results_dat_bp) %>% 
+  filter(model_type  != "Gaussian",
+         param_group == "intervention") %>% 
+  mutate(parameter = factor(parameter, levels = c("interventionFresh", "interventionPasteurized"),
+                            labels = c("fresh intervention", "pasteurized intervention")),
+         param_type = "overall",
+         param_type2 = "main effect") %>% 
+  dplyr::bind_rows(plot_dat_ageInt %>% filter(model_type != "Gaussian")) %>% 
+  dplyr::bind_rows(plot_dat_sexInt %>% filter(model_type != "Gaussian")) %>% 
+  dplyr::bind_rows(plot_dat_bmiInt %>% filter(model_type != "Gaussian")) %>% 
+  filter(!grepl("acid", model)) %>% 
+  mutate(param_type = factor(param_type, levels = c("overall",
+                                                    "for ages 21-49", "for ages 50-69",
+                                                    "for BMIs [18, 25)", "for BMIs [25, 31]",
+                                                    "for males", "for females")),
+         param_type2 = factor(param_type2, levels = c("main effect", "interaction effect lower subgroup", "interaction effect higher subgroup")),
+         # model     = factor(model, levels = levels(plot_dat_exp$model)),
+         # model     = droplevels(model),
+         model_xCoord = case_when(is.na(xCoord_shift) ~ models_xCoords[["non-Gaussian"]][as.character(model)],
+                                  TRUE                ~ models_xCoords[["non-Gaussian"]][as.character(model)] + xCoord_shift))
+plot_dat_exp_signif <- plot_dat_exp %>% filter(pvalue_corrected < 0.1)
+
+
+### plots
+xlim_gaussian <- range(plot_dat_gaussian$model_xCoord)
+xlim_exp      <- range(plot_dat_exp$model_xCoord)
+
+# prepare the plot for additive effects
+gg_gaussian <- plot_dat_gaussian %>% 
+  ggplot(aes(x = model_xCoord, y = estimate_standardized, color = param_type, fill = param_type)) +
+  geom_hline(yintercept = 0, linetype = 2, col = "gray35") +
+  geom_linerange(aes(ymin = CI_lower_standardized, ymax = CI_upper_standardized, alpha = param_type2)) +
+  geom_point(aes(shape = param_type2, size = param_type2)) +
+  # geom_point(data = plot_dat_gaussian_signif, aes(y = 1.6), shape = 4, size = 2.5, stroke = 2, show.legend = FALSE) +
+  ggtitle("Gaussian models") +
+  scale_x_continuous(breaks = unname(models_xCoords[["Gaussian"]]), labels = names(models_xCoords[["Gaussian"]]),
+                     limits = xlim_gaussian) +
+  scale_y_continuous("standardized estimate", limits = c(-.8,.8),
+                     breaks       = c(-.8,-.4,0,.4,.8),
+                     labels       = c("-0.8", "-0.4", "0", "+0.4", "+0.8"),
+                     minor_breaks = c(-.6, -.2, .2, .6)) +
+  scale_color_manual("effect type", values = c("gray35", "#A09E54", "#A09E54", "#52A382", "#52A382", "#B876BC", "#B876BC")) +
+  scale_fill_manual("effect type", values = c("gray35", "#A09E54", "#A09E54", "#52A382", "#52A382", "#B876BC", "#B876BC")) +
+  scale_shape_manual("effect type", values = c(19, 25, 24, 25, 24, 25, 24)) +
+  scale_alpha_manual(values = c(1, .3, .3), guide = "none") +
+  scale_size_manual(values = c(3, 1.5, 1.5), guide = "none") +
+  facet_wrap(~ parameter) +
+  theme_minimal(base_size = 14) +
+  theme(plot.title         = element_blank(),
+        plot.subtitle      = element_text(hjust = 0.5, size = 10),
+        axis.text.x        = element_text(hjust = 1, angle = 45),
+        axis.title.x       = element_blank(),
+        axis.title.y       = element_text(size = 12),
+        panel.grid.minor.y = element_line(color = "gray96"),
+        panel.grid.major.x = element_blank(),
+        panel.grid.minor.x = element_blank(),
+        strip.text         = element_blank(),
+        strip.background   = element_blank(),
+        legend.position    = "none")
+
+
+# prepare the plot for exponential effects
+gg_exp <- plot_dat_exp %>% 
+  mutate(exp_CIupper = case_when(exp_CIupper > 1.5 ~ 1.5,
+                                 TRUE              ~ exp_CIupper)) %>% 
+  ggplot(aes(x = model_xCoord, y = exp_estimate, color = param_type, fill = param_type)) +
+  geom_hline(yintercept = 1, linetype = 2, col = "gray35") +
+  geom_linerange(aes(ymin = exp_CIlower, ymax = exp_CIupper, alpha = param_type2)) +
+  geom_point(aes(shape = param_type, size = param_type2)) +
+  # geom_point(data = plot_dat_exp_signif, aes(y = 1.6), shape = 4, size = 2.5, stroke = 2, show.legend = FALSE) +
+  ggtitle("log Normal & Gamma models") +
+  scale_x_continuous(breaks = unname(models_xCoords[["non-Gaussian"]]), labels = names(models_xCoords[["non-Gaussian"]]),
+                     limits = xlim_exp) +
+  scale_y_continuous("estimate, on log2 scale", trans = "log2", limits = c(.6,1.4),
+                     breaks = c(.6, .8, 1, 1.2, 1.4),
+                     labels = c("-40%", "-20%", "0", "+20%", "+40%"),
+                     minor_breaks = c(.7, .9, 1.1, 1.3)) +
+  scale_color_manual("effect type", values = c("gray35", "#A09E54", "#A09E54", "#52A382", "#52A382", "#B876BC", "#B876BC")) +
+  scale_fill_manual("effect type", values = c("gray35", "#A09E54", "#A09E54", "#52A382", "#52A382", "#B876BC", "#B876BC")) +
+  scale_shape_manual("effect type", values = c(19, 25, 24, 25, 24, 25, 24)) +
+  scale_alpha_manual(values = c(1, .3, .3), guide = "none") +
+  scale_size_manual(values = c(3, 1.5, 1.5), guide = "none") +
+  guides(color = guide_legend(nrow = 1)) +
+  facet_wrap(~ parameter) +
+  theme_minimal(base_size = 14) +
+  theme(plot.title         = element_blank(),
+        plot.subtitle      = element_text(hjust = 0.5, size = 10),
+        axis.text.x        = element_text(hjust = 1, angle = 45),
+        axis.title.x       = element_blank(),
+        axis.title.y       = element_text(size = 12),
+        panel.grid.minor.y = element_line(color = "gray96"),
+        panel.grid.major.x = element_blank(),
+        panel.grid.minor.x = element_blank(),
+        strip.text         = element_blank(),
+        strip.background   = element_blank(),
+        legend.position    = "bottom")
+
+
+# separate the plot title and the facet titles to plot it in a fancy version all above both plots
+gg_titleGaussian <- data.frame("param" = rep(c("A","B"), times = 2),
+           "int"   = rep(c("fresh intervention","pasteurized intervention"), each = 2),
+           "value" = 1) %>% 
+  ggplot() +
+  geom_hline(aes(col = int, yintercept = value), lwd = 2) +
+  facet_wrap(~ int) +
+  scale_color_manual(values = c("#1F78B4", "#FF7F00")) +
+  labs(tag = "(A)") +
+  theme_minimal(base_size = 14) +
+  theme(plot.tag.location = "plot",
+        plot.tag          = element_text(size = 18),
+        panel.grid  = element_blank(),
+        axis.text   = element_blank(),
+        legend.position = "none")
+gg_titleExp <- gg_titleGaussian +
+  labs(tag = "(B)")
+
+# joint plot
+layout <- "
+AB
+CD
+EE
+"
+(gg_titleGaussian + gg_titleExp + gg_gaussian + gg_exp + guide_area()) +
+  patchwork::plot_layout(nrow = 2, ncol = 2, widths = c(.35,.65), heights = c(.01, 1),
+                         axis_titles = "collect", guides = "collect", design = layout)
+# ggsave("modelResults_joint2.png", width = 12, height = 4.5)
+```
+
+
+## Effect plot of control variables
+
+```{r}
+#| fig.width: 8
+#| fig.height: 10
+
+# 1) effects of Gaussian models
+gg1 <- results_dat %>% 
+  filter(model_type  == "Gaussian",
+         param_group %in% c("phase", "gender", "age", "BMI"),
+         !grepl("acid", model)) %>% 
+  mutate(parameter = factor(parameter,
+                            levels = c("phasephase 2", "genderW", "age_centered50", "bmi_centered25"),
+                            labels = c("study phase 2", "sex female", "age", "baseline BMI"))) %>% 
+  ggplot(aes(x = model, y = estimate_standardized, color = model_group)) +
+  geom_hline(yintercept = 0, linetype = 2, col = "gray30") +
+  geom_pointrange(aes(ymin = CI_lower_standardized, ymax = CI_upper_standardized)) +
+  geom_point() +
+  scale_y_continuous("standardized estimate", limits = ylim_gaussian) +
+  scale_color_manual(values = col_vector) +
+  facet_wrap(~ parameter) +
+  ggtitle("Covariate effects in Normal models") +
+  labs(tag = "(A)") +
+  theme(axis.text.x       = element_text(hjust = 1, angle = 45),
+        axis.title.x      = element_blank(),
+        legend.position   = "none",
+        plot.tag.location = "plot",
+        plot.tag          = element_text(size = 18))
+
+
+# 2) effects of log Gaussian and Gamma models
+gg2 <- results_dat %>% 
+  filter(model_type  != "Gaussian",
+         param_group %in% c("phase", "gender", "age", "BMI"),
+         !grepl("acid", model)) %>% 
+  mutate(parameter = factor(parameter,
+                            levels = c("phasephase 2", "genderW", "age_centered50", "bmi_centered25"),
+                            labels = c("study phase 2", "sex female", "age", "baseline BMI"))) %>% 
+  ggplot(aes(x = model, y = exp_estimate, color = model_group)) +
+  geom_hline(yintercept = 1, linetype = 2, col = "gray30") +
+  geom_pointrange(aes(ymin = exp_CIlower, ymax = exp_CIupper)) +
+  geom_point() +
+  scale_y_continuous("estimate, on log2 scale", trans = "log2", limits = ylim_log,
+                     breaks = c(.7, .85, 1, 1.15, 1.3, 1.45),
+                     labels = c("-30%", "-15%", "0", "+15%", "+30%", "+45%")) +
+  scale_color_manual(values = col_vector) +
+  facet_wrap(~ parameter) +
+  ggtitle("Covariate effects in log Normal and Gamma models") +
+  labs(tag = "(B)") +
+  theme(axis.text.x       = element_text(hjust = 1, angle = 45),
+        axis.title.x      = element_blank(),
+        legend.position   = "none",
+        plot.tag.location = "plot",
+        plot.tag          = element_text(size = 18))
+
+
+# joint plot
+gg1 / gg2
+# ggsave("FigureS2_modelResults_mainMarkers_controlVariables.png", width = 8, height = 10)
+```
+
+
+# Descriptive response patterns: Compare how the target parameters change per person
+
+## Metabolic markers
+
+```{r}
+#| column: page
+
+# per person and period, add a variable indicating how the markers changed
+dat_change <- dat_model %>% 
+  arrange(participant_id, timepoint) %>% 
+  group_by(participant_id, period) %>% 
+  filter(n() == 2) %>% 
+  mutate(glc_diff = diff(glucose),
+         frc_diff = diff(fructosamine),
+         ins_diff = diff(insulin)) %>% 
+  slice(2) %>% 
+  ungroup() %>% 
+  mutate(Glucose      = case_when(glc_diff >= 0 ~ "bad (increasing)",
+                                  glc_diff <  0 ~ "good (decreasing)"),
+         Fructosamine = case_when(frc_diff >= 0 ~ "bad (increasing)",
+                                  frc_diff <  0 ~ "good (decreasing)"),
+         Insulin      = case_when(ins_diff >= 0 ~ "bad (increasing)",
+                                  ins_diff <  0 ~ "good (decreasing)"))
+
+
+# add a variable defining the change pattern, and create a frequency table of it
+tab_change <- dat_change %>% 
+  mutate(meta_changePattern = paste(Glucose, Fructosamine, Insulin)) %>% 
+  group_by(meta_changePattern) %>% 
+  summarize(Glucose             = first(Glucose),
+            Fructosamine        = first(Fructosamine),
+            Insulin             = first(Insulin),
+            N_freshIntervention = sum(intervention == "Fresh"),
+            N_pastIntervention  = sum(intervention == "Pasteurized")) %>% 
+  ungroup() %>% 
+  mutate(fake_rowGrouping = 1:nrow(.)) %>% 
+  group_by(fake_rowGrouping) %>% 
+  mutate(pattern = case_when(length(strsplit(meta_changePattern, "good")[[1]]) == 4 ~ "3/3 good",
+                             length(strsplit(meta_changePattern, "good")[[1]]) == 3 ~ "2/3 good",
+                             length(strsplit(meta_changePattern, "good")[[1]]) == 2 ~ "1/3 good",
+                             TRUE                                                    ~ "0/3 good"),
+         pattern = factor(pattern, levels = c("3/3 good", "2/3 good", "1/3 good", "0/3 good"))) %>% 
+  ungroup() %>% 
+  arrange(pattern, meta_changePattern) %>% 
+  select(-meta_changePattern, -fake_rowGrouping) %>% 
+  select(pattern, everything())
+  
+# print the table (summarized form)
+tab_change %>% 
+  group_by(pattern) %>% 
+  summarize(N_freshIntervention = sum(N_freshIntervention),
+            N_pastIntervention  = sum(N_pastIntervention)) %>% 
+  kable() %>% 
+  kable_styling()
+
+# print the table (detailed form)
+tab_change %>% 
+  mutate(Glucose      = cell_spec(Glucose,      background = ifelse(grepl("good", Glucose),      "#92C7CF", "#E6A4B4")),
+         Frcutosamine = cell_spec(Fructosamine, background = ifelse(grepl("good", Fructosamine), "#92C7CF", "#E6A4B4")),
+         Insulin      = cell_spec(Insulin,      background = ifelse(grepl("good", Insulin),      "#92C7CF", "#E6A4B4"))) %>% 
+  kable(escape = FALSE) %>% 
+  kable_styling()
+```
+
+
+## Inflammatory markers
+
+```{r}
+#| column: page
+
+# per person and period, add a variable indicating how the markers changed
+dat_change <- dat_model %>% 
+  arrange(participant_id, timepoint) %>% 
+  group_by(participant_id, period) %>% 
+  filter(n() == 2) %>% 
+  mutate(tnfr2_diff = diff(tnfr2),
+         il6_diff   = diff(il6),
+         scrp_diff  = diff(scrp),
+         rage_diff  = diff(rage)) %>% 
+  slice(2) %>% 
+  ungroup() %>% 
+  mutate(TNFR2 = case_when(tnfr2_diff >= 0 ~ "good (increasing)",
+                           tnfr2_diff <  0 ~ "bad (decreasing)"),
+         IL6   = case_when(il6_diff   >= 0 ~ "bad (increasing)",
+                           il6_diff   <  0 ~ "good (decreasing)"),
+         hsCRP = case_when(scrp_diff  >= 0 ~ "bad (increasing)",
+                           scrp_diff  <  0 ~ "good (decreasing)"),
+         RAGE  = case_when(rage_diff  >= 0 ~ "good (increasing)",
+                           rage_diff  <  0 ~ "bad (decreasing)"))
+
+
+# add a variable defining the change pattern, and create a frequency table of it
+tab_change <- dat_change %>% 
+  mutate(inflam_changePattern = paste(TNFR2, IL6, hsCRP, RAGE)) %>% 
+  group_by(inflam_changePattern) %>% 
+  summarize(TNFR2               = first(TNFR2),
+            IL6                 = first(IL6),
+            hsCRP               = first(hsCRP),
+            RAGE                = first(RAGE),
+            N_freshIntervention = sum(intervention == "Fresh"),
+            N_pastIntervention  = sum(intervention == "Pasteurized")) %>% 
+  ungroup() %>% 
+  mutate(fake_rowGrouping = 1:nrow(.)) %>% 
+  group_by(fake_rowGrouping) %>% 
+  mutate(pattern = case_when(length(strsplit(inflam_changePattern, "good")[[1]]) == 5 ~ "4/4 good",
+                             length(strsplit(inflam_changePattern, "good")[[1]]) == 4 ~ "3/4 good",
+                             length(strsplit(inflam_changePattern, "good")[[1]]) == 3 ~ "2/4 good",
+                             length(strsplit(inflam_changePattern, "good")[[1]]) == 2 ~ "1/4 good",
+                             TRUE                                                     ~ "0/4 good"),
+         pattern = factor(pattern, levels = c("4/4 good", "3/4 good", "2/4 good", "1/4 good", "0/4 good"))) %>% 
+  ungroup() %>% 
+  arrange(pattern, inflam_changePattern) %>% 
+  select(-inflam_changePattern, -fake_rowGrouping) %>% 
+  select(pattern, everything())
+  
+# print the table (summarized form)
+tab_change %>% 
+  group_by(pattern) %>% 
+  summarize(N_freshIntervention = sum(N_freshIntervention),
+            N_pastIntervention  = sum(N_pastIntervention)) %>% 
+  kable() %>% 
+  kable_styling()
+
+# print the table (detailed form)
+tab_change %>% 
+  mutate(TNFR2 = cell_spec(TNFR2, background = ifelse(grepl("good", TNFR2), "#92C7CF", "#E6A4B4")),
+         IL6   = cell_spec(IL6,   background = ifelse(grepl("good", IL6),   "#92C7CF", "#E6A4B4")),
+         hsCRP = cell_spec(hsCRP, background = ifelse(grepl("good", hsCRP), "#92C7CF", "#E6A4B4")),
+         RAGE  = cell_spec(RAGE,  background = ifelse(grepl("good", RAGE),  "#92C7CF", "#E6A4B4"))) %>% 
+  kable(escape = FALSE) %>% 
+  kable_styling()
+```
+
+
+## Leaky gut markers
+
+```{r}
+#| column: page
+
+# per person and period, add a variable indicating how the markers changed
+dat_change <- dat_model %>% 
+  arrange(participant_id, timepoint) %>% 
+  group_by(participant_id, period) %>% 
+  filter(n() == 2) %>% 
+  mutate(lbp_diff     = diff(lbp),
+         fabp2_diff   = diff(fabp2),
+         zonulin_diff = diff(zonulin)) %>% 
+  slice(2) %>% 
+  ungroup() %>% 
+  mutate(LBP      = case_when(lbp_diff     >= 0 ~ "bad (increasing)",
+                              lbp_diff     <  0 ~ "good (decreasing)"),
+         FABP2    = case_when(fabp2_diff   >= 0 ~ "bad (increasing)",
+                              fabp2_diff   <  0 ~ "good (decreasing)"),
+         Zonulin  = case_when(zonulin_diff >= 0 ~ "bad (increasing)",
+                              zonulin_diff <  0 ~ "good (decreasing)"))
+
+
+# add a variable defining the change pattern, and create a frequency table of it
+tab_change <- dat_change %>% 
+  mutate(leaky_changePattern = paste(LBP, FABP2, Zonulin)) %>% 
+  group_by(leaky_changePattern) %>% 
+  summarize(LBP                 = first(LBP),
+            FABP2               = first(FABP2),
+            Zonulin             = first(Zonulin),
+            N_freshIntervention = sum(intervention == "Fresh"),
+            N_pastIntervention  = sum(intervention == "Pasteurized")) %>% 
+  ungroup() %>% 
+  mutate(fake_rowGrouping = 1:nrow(.)) %>% 
+  group_by(fake_rowGrouping) %>% 
+  mutate(pattern = case_when(length(strsplit(leaky_changePattern, "good")[[1]]) == 4 ~ "3/3 good",
+                             length(strsplit(leaky_changePattern, "good")[[1]]) == 3 ~ "2/3 good",
+                             length(strsplit(leaky_changePattern, "good")[[1]]) == 2 ~ "1/3 good",
+                             TRUE                                                    ~ "0/3 good"),
+         pattern = factor(pattern, levels = c("3/3 good", "2/3 good", "1/3 good", "0/3 good"))) %>% 
+  ungroup() %>% 
+  arrange(pattern, leaky_changePattern) %>% 
+  select(-leaky_changePattern, -fake_rowGrouping) %>% 
+  select(pattern, everything())
+  
+# print the table (summarized form)
+tab_change %>% 
+  group_by(pattern) %>% 
+  summarize(N_freshIntervention = sum(N_freshIntervention),
+            N_pastIntervention  = sum(N_pastIntervention)) %>% 
+  kable() %>% 
+  kable_styling()
+
+# print the table (detailed form)
+tab_change %>% 
+  mutate(LBP     = cell_spec(LBP,     background = ifelse(grepl("good", LBP),     "#92C7CF", "#E6A4B4")),
+         FABP2   = cell_spec(FABP2,   background = ifelse(grepl("good", FABP2),   "#92C7CF", "#E6A4B4")),
+         Zonulin = cell_spec(Zonulin, background = ifelse(grepl("good", Zonulin), "#92C7CF", "#E6A4B4"))) %>% 
+  kable(escape = FALSE) %>% 
+  kable_styling()
+```
