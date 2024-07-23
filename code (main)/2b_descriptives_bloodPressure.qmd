@@ -210,5 +210,5 @@ gg2     <- ggplot(dat, aes(x = glucose, y = bloodPressure_avgSys)) +
 
 # joint plot
 gg1 + gg2
-# ggsave("FigureS6_bloodPressureVSglucose.png", width = 10, height = 4)
+# ggsave("FigureS7_bloodPressureVSglucose.png", width = 10, height = 4)
 ```

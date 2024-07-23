@@ -2249,7 +2249,7 @@ gg_gaussian + theme(axis.text.x = element_blank()) +
   gg_gaussian_bmiInt + ggtitle("BMI-specific intervention effects") + theme(strip.text = element_blank()) +
   gg_exp_bmiInt + ggtitle("BMI-specific intervention effects") + theme(strip.text = element_blank()) +
   patchwork::plot_layout(design = layout)
-# ggsave("FigureS4_modelResults_mainMarkers_full.png", width = 12, height = 15)
+# ggsave("FigureS5_modelResults_mainMarkers_full.png", width = 12, height = 15)
 ```
 
 
@@ -2787,7 +2787,7 @@ gg2 <- results_dat %>%
 
 # joint plot
 gg1 / gg2
-# ggsave("FigureS2_modelResults_mainMarkers_controlVariables.png", width = 8, height = 10)
+# ggsave("FigureS3_modelResults_mainMarkers_controlVariables.png", width = 8, height = 10)
 ```
 
 

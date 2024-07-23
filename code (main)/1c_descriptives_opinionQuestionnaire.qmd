@@ -996,5 +996,5 @@ gg_negFresh + gg_negFresh_sex + gg_negFresh_age + gg_negFresh_BMI +
   gg_easyFresh + gg_easyFresh_sex + gg_easyFresh_age + gg_easyFresh_BMI +
   gg_easyPast + gg_easyPast_sex + gg_easyPast_age + gg_easyPast_BMI +
   patchwork::plot_layout(design = layout)
-# ggsave("FigureS1_opinionQuestionnaire.png", width = 12, height = 20)
+# ggsave("FigureS2_opinionQuestionnaire.png", width = 12, height = 20)
 ```

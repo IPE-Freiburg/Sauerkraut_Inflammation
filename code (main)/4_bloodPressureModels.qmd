@@ -1173,7 +1173,7 @@ gg_exp + theme(axis.text.x = element_blank()) +
   gg_exp_ageInt + ggtitle("age-specific intervention effects") + theme(strip.text = element_blank(), axis.text.x = element_blank(), panel.grid.minor.y = element_blank()) +
   gg_exp_bmiInt + ggtitle("BMI-specific intervention effects") + theme(strip.text = element_blank(), panel.grid.minor.y = element_blank()) +
   patchwork::plot_layout(design = layout)
-# ggsave("FigureS5_modelResults_bloodPressure_full.png", width = 10, height = 10)
+# ggsave("FigureS6_modelResults_bloodPressure_full.png", width = 10, height = 10)
 ```
 
 
@@ -1344,7 +1344,7 @@ C
 #| fig-height: 5
 
 gg_covars
-# ggsave("FigureS3_modelResults_bloodPressure_controlVariables.png", width = 8, height = 5)
+# ggsave("FigureS4_modelResults_bloodPressure_controlVariables.png", width = 8, height = 5)
 ```
 
 
