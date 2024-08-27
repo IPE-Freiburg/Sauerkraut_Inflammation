@@ -3354,12 +3354,48 @@ border: 0;
 <span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>         <span class="at">hwr_cat =</span> <span class="fu">factor</span>(hwr_cat, <span class="at">levels =</span> <span class="fu">c</span>(<span class="st">&quot;normal&quot;</span>, <span class="st">&quot;high&quot;</span>)))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 </details>
 </div>
-<p>Limit data to baseline measurements</p>
+<p>Limit data to baseline measurements (T1 and T3) and average over these baseline timepoints per person</p>
 <div class="cell">
 <details>
 <summary>Code</summary>
 <div class="sourceCode cell-code" id="cb5"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>dat <span class="ot">&lt;-</span> dat <span class="sc">%&gt;%</span> </span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(timepoint <span class="sc">==</span> <span class="st">&quot;T1&quot;</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(timepoint <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&quot;T1&quot;</span>,<span class="st">&quot;T3&quot;</span>)) <span class="sc">%&gt;%</span> </span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(participant_id) <span class="sc">%&gt;%</span> </span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarize</span>(<span class="at">age                      =</span> <span class="fu">first</span>(age),</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>            <span class="at">gender                   =</span> <span class="fu">first</span>(gender),</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>            <span class="at">bmi_t0                   =</span> <span class="fu">first</span>(bmi_t0),</span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>            <span class="at">hwr_cat                  =</span> <span class="fu">first</span>(hwr_cat),</span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>            <span class="at">hipWaistRatio_t0         =</span> <span class="fu">first</span>(hipWaistRatio_t0),</span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>            <span class="at">bloodPressure_avgSys     =</span> <span class="fu">mean</span>(bloodPressure_avgSys, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>            <span class="at">bloodPressure_avgDia     =</span> <span class="fu">mean</span>(bloodPressure_avgDia, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>            <span class="at">fructosamine             =</span> <span class="fu">mean</span>(fructosamine, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>            <span class="at">glucose                  =</span> <span class="fu">mean</span>(glucose, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>            <span class="at">insulin                  =</span> <span class="fu">mean</span>(insulin, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>            <span class="at">il6                      =</span> <span class="fu">mean</span>(il6, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>            <span class="at">scrp                     =</span> <span class="fu">mean</span>(scrp, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>            <span class="at">tnfr2                    =</span> <span class="fu">mean</span>(tnfr2, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>            <span class="at">rage                     =</span> <span class="fu">mean</span>(rage, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>            <span class="at">lbp                      =</span> <span class="fu">mean</span>(lbp, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>            <span class="at">fabp2                    =</span> <span class="fu">mean</span>(fabp2, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>            <span class="at">zonulin                  =</span> <span class="fu">mean</span>(zonulin, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_aceticAcid         =</span> <span class="fu">mean</span>(blood_aceticAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_propionicAcid      =</span> <span class="fu">mean</span>(blood_propionicAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_butyricAcid        =</span> <span class="fu">mean</span>(blood_butyricAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_valericAcid        =</span> <span class="fu">mean</span>(blood_valericAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_hexanoicAcid       =</span> <span class="fu">mean</span>(blood_hexanoicAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_isobutyricAcid     =</span> <span class="fu">mean</span>(blood_isobutyricAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_isovalericAcid     =</span> <span class="fu">mean</span>(blood_isovalericAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_methylbutyricAcid  =</span> <span class="fu">mean</span>(blood_methylbutyricAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a>            <span class="at">richness_hill            =</span> <span class="fu">mean</span>(richness_hill, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-30"><a href="#cb5-30" aria-hidden="true" tabindex="-1"></a>            <span class="at">richness_observed        =</span> <span class="fu">mean</span>(richness_observed, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-31"><a href="#cb5-31" aria-hidden="true" tabindex="-1"></a>            <span class="at">evenness_pielou          =</span> <span class="fu">mean</span>(evenness_pielou, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-32"><a href="#cb5-32" aria-hidden="true" tabindex="-1"></a>            <span class="at">evenness_simpson         =</span> <span class="fu">mean</span>(evenness_simpson, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a>            <span class="at">diversity_shannon        =</span> <span class="fu">mean</span>(diversity_shannon, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-34"><a href="#cb5-34" aria-hidden="true" tabindex="-1"></a>            <span class="at">diversity_invSimpson     =</span> <span class="fu">mean</span>(diversity_invSimpson, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-35"><a href="#cb5-35" aria-hidden="true" tabindex="-1"></a>            <span class="at">dominance_dbp            =</span> <span class="fu">mean</span>(dominance_dbp, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-36"><a href="#cb5-36" aria-hidden="true" tabindex="-1"></a>            <span class="at">dominance_coreAbundance  =</span> <span class="fu">mean</span>(dominance_coreAbundance, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-37"><a href="#cb5-37" aria-hidden="true" tabindex="-1"></a>            <span class="at">rarity_logModuloSkewness =</span> <span class="fu">mean</span>(rarity_logModuloSkewness, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-38"><a href="#cb5-38" aria-hidden="true" tabindex="-1"></a>            <span class="at">divergence_toMedian      =</span> <span class="fu">mean</span>(divergence_toMedian, <span class="at">na.rm =</span> <span class="cn">TRUE</span>))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 </details>
 </div>
 </section>
@@ -3453,366 +3489,366 @@ border: 0;
 <tbody>
 <tr class="odd">
 <td style="text-align: left;">n</td>
-<td style="text-align: left;">46</td>
+<td style="text-align: left;">48</td>
+<td style="text-align: left;">39</td>
 <td style="text-align: left;">38</td>
-<td style="text-align: left;">37</td>
-<td style="text-align: left;">47</td>
-<td style="text-align: left;">53</td>
-<td style="text-align: left;">31</td>
-<td style="text-align: left;">68</td>
-<td style="text-align: left;">15</td>
+<td style="text-align: left;">49</td>
+<td style="text-align: left;">55</td>
+<td style="text-align: left;">32</td>
+<td style="text-align: left;">70</td>
+<td style="text-align: left;">16</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">age</td>
 <td style="text-align: left;">32</td>
 <td style="text-align: left;">57</td>
-<td style="text-align: left;">36</td>
-<td style="text-align: left;">50</td>
-<td style="text-align: left;">40</td>
+<td style="text-align: left;">38</td>
 <td style="text-align: left;">49</td>
 <td style="text-align: left;">40</td>
-<td style="text-align: left;">56</td>
+<td style="text-align: left;">50</td>
+<td style="text-align: left;">40</td>
+<td style="text-align: left;">60</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">gender_male</td>
-<td style="text-align: left;">50%</td>
-<td style="text-align: left;">37%</td>
+<td style="text-align: left;">48%</td>
+<td style="text-align: left;">38%</td>
 <td style="text-align: left;">100%</td>
 <td style="text-align: left;">0%</td>
-<td style="text-align: left;">40%</td>
-<td style="text-align: left;">52%</td>
-<td style="text-align: left;">40%</td>
-<td style="text-align: left;">67%</td>
+<td style="text-align: left;">38%</td>
+<td style="text-align: left;">53%</td>
+<td style="text-align: left;">39%</td>
+<td style="text-align: left;">69%</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">BMI</td>
-<td style="text-align: left;">23.8</td>
-<td style="text-align: left;">24.2</td>
-<td style="text-align: left;">24.8</td>
+<td style="text-align: left;">23.6</td>
+<td style="text-align: left;">24.5</td>
+<td style="text-align: left;">24.9</td>
 <td style="text-align: left;">22.7</td>
 <td style="text-align: left;">22.2</td>
-<td style="text-align: left;">27.0</td>
-<td style="text-align: left;">23.6</td>
-<td style="text-align: left;">25.1</td>
+<td style="text-align: left;">27.1</td>
+<td style="text-align: left;">23.3</td>
+<td style="text-align: left;">25.4</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">hipWaistRatio</td>
-<td style="text-align: left;">0.80</td>
+<td style="text-align: left;">0.79</td>
 <td style="text-align: left;">0.84</td>
-<td style="text-align: left;">0.86</td>
+<td style="text-align: left;">0.87</td>
 <td style="text-align: left;">0.78</td>
 <td style="text-align: left;">0.79</td>
 <td style="text-align: left;">0.84</td>
 <td style="text-align: left;">0.79</td>
-<td style="text-align: left;">0.93</td>
+<td style="text-align: left;">0.94</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">bloodPressure_avgSys</td>
-<td style="text-align: left;">125.5</td>
-<td style="text-align: left;">122.0</td>
-<td style="text-align: left;">130.5</td>
-<td style="text-align: left;">117.5</td>
+<td style="text-align: left;">124.2</td>
 <td style="text-align: left;">125.0</td>
-<td style="text-align: left;">126.0</td>
-<td style="text-align: left;">125.0</td>
-<td style="text-align: left;">127.5</td>
+<td style="text-align: left;">129.0</td>
+<td style="text-align: left;">116.6</td>
+<td style="text-align: left;">123.2</td>
+<td style="text-align: left;">125.6</td>
+<td style="text-align: left;">123.2</td>
+<td style="text-align: left;">129.9</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">bloodPressure_avgDia</td>
-<td style="text-align: left;">79.5</td>
-<td style="text-align: left;">79.5</td>
-<td style="text-align: left;">82.5</td>
-<td style="text-align: left;">76.8</td>
-<td style="text-align: left;">79.2</td>
-<td style="text-align: left;">82.0</td>
-<td style="text-align: left;">79.5</td>
-<td style="text-align: left;">82.0</td>
+<td style="text-align: left;">78.2</td>
+<td style="text-align: left;">80.5</td>
+<td style="text-align: left;">81.0</td>
+<td style="text-align: left;">76.5</td>
+<td style="text-align: left;">78.5</td>
+<td style="text-align: left;">79.8</td>
+<td style="text-align: left;">78.0</td>
+<td style="text-align: left;">82.1</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">fructosamine</td>
-<td style="text-align: left;">244.0</td>
+<td style="text-align: left;">241.5</td>
+<td style="text-align: left;">238.0</td>
+<td style="text-align: left;">236.2</td>
+<td style="text-align: left;">243.5</td>
+<td style="text-align: left;">246.0</td>
 <td style="text-align: left;">236.5</td>
-<td style="text-align: left;">240.0</td>
-<td style="text-align: left;">243.0</td>
-<td style="text-align: left;">244.0</td>
-<td style="text-align: left;">237.0</td>
-<td style="text-align: left;">244.0</td>
-<td style="text-align: left;">235.0</td>
+<td style="text-align: left;">242.2</td>
+<td style="text-align: left;">236.0</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">glucose</td>
-<td style="text-align: left;">88.0</td>
-<td style="text-align: left;">88.5</td>
-<td style="text-align: left;">90.0</td>
-<td style="text-align: left;">87.0</td>
-<td style="text-align: left;">87.0</td>
-<td style="text-align: left;">90.0</td>
-<td style="text-align: left;">88.0</td>
-<td style="text-align: left;">87.0</td>
+<td style="text-align: left;">86.0</td>
+<td style="text-align: left;">87.5</td>
+<td style="text-align: left;">87.8</td>
+<td style="text-align: left;">85.5</td>
+<td style="text-align: left;">86.0</td>
+<td style="text-align: left;">87.8</td>
+<td style="text-align: left;">86.8</td>
+<td style="text-align: left;">87.5</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">insulin</td>
-<td style="text-align: left;">58.0</td>
-<td style="text-align: left;">45.0</td>
-<td style="text-align: left;">58.0</td>
-<td style="text-align: left;">47.5</td>
-<td style="text-align: left;">43.0</td>
-<td style="text-align: left;">58.0</td>
-<td style="text-align: left;">50.0</td>
-<td style="text-align: left;">50.0</td>
+<td style="text-align: left;">59.5</td>
+<td style="text-align: left;">51.5</td>
+<td style="text-align: left;">63.2</td>
+<td style="text-align: left;">51.5</td>
+<td style="text-align: left;">46.5</td>
+<td style="text-align: left;">68.2</td>
+<td style="text-align: left;">51.5</td>
+<td style="text-align: left;">60.5</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">il6</td>
-<td style="text-align: left;">0.54</td>
+<td style="text-align: left;">0.55</td>
+<td style="text-align: left;">0.80</td>
+<td style="text-align: left;">0.82</td>
+<td style="text-align: left;">0.59</td>
+<td style="text-align: left;">0.61</td>
 <td style="text-align: left;">0.73</td>
-<td style="text-align: left;">0.65</td>
-<td style="text-align: left;">0.57</td>
-<td style="text-align: left;">0.62</td>
-<td style="text-align: left;">0.65</td>
-<td style="text-align: left;">0.58</td>
-<td style="text-align: left;">0.76</td>
+<td style="text-align: left;">0.60</td>
+<td style="text-align: left;">0.83</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">scrp</td>
 <td style="text-align: left;">0.5</td>
-<td style="text-align: left;">0.7</td>
+<td style="text-align: left;">0.9</td>
+<td style="text-align: left;">0.6</td>
 <td style="text-align: left;">0.7</td>
 <td style="text-align: left;">0.6</td>
-<td style="text-align: left;">0.5</td>
-<td style="text-align: left;">0.8</td>
-<td style="text-align: left;">0.5</td>
-<td style="text-align: left;">0.8</td>
+<td style="text-align: left;">1.1</td>
+<td style="text-align: left;">0.6</td>
+<td style="text-align: left;">0.9</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">tnfr2</td>
-<td style="text-align: left;">2172.5</td>
-<td style="text-align: left;">2369.1</td>
-<td style="text-align: left;">2408.5</td>
-<td style="text-align: left;">2103.1</td>
 <td style="text-align: left;">2152.8</td>
-<td style="text-align: left;">2408.5</td>
-<td style="text-align: left;">2132.3</td>
-<td style="text-align: left;">2426.8</td>
+<td style="text-align: left;">2367.6</td>
+<td style="text-align: left;">2257.5</td>
+<td style="text-align: left;">2100.0</td>
+<td style="text-align: left;">2146.3</td>
+<td style="text-align: left;">2357.5</td>
+<td style="text-align: left;">2144.9</td>
+<td style="text-align: left;">2306.3</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">rage</td>
-<td style="text-align: left;">1472.0</td>
-<td style="text-align: left;">1532.4</td>
-<td style="text-align: left;">1232.1</td>
-<td style="text-align: left;">1549.9</td>
-<td style="text-align: left;">1478.7</td>
-<td style="text-align: left;">1472.0</td>
-<td style="text-align: left;">1531.1</td>
-<td style="text-align: left;">1253.3</td>
+<td style="text-align: left;">1444.7</td>
+<td style="text-align: left;">1463.9</td>
+<td style="text-align: left;">1116.1</td>
+<td style="text-align: left;">1610.2</td>
+<td style="text-align: left;">1464.8</td>
+<td style="text-align: left;">1383.4</td>
+<td style="text-align: left;">1518.1</td>
+<td style="text-align: left;">1208.8</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">lbp</td>
-<td style="text-align: left;">8205.3</td>
-<td style="text-align: left;">9092.0</td>
-<td style="text-align: left;">8722.7</td>
-<td style="text-align: left;">8713.7</td>
-<td style="text-align: left;">8118.8</td>
+<td style="text-align: left;">7835.8</td>
 <td style="text-align: left;">9408.1</td>
-<td style="text-align: left;">8643.7</td>
-<td style="text-align: left;">9280.8</td>
+<td style="text-align: left;">8906.3</td>
+<td style="text-align: left;">8545.5</td>
+<td style="text-align: left;">8019.1</td>
+<td style="text-align: left;">9789.5</td>
+<td style="text-align: left;">8364.1</td>
+<td style="text-align: left;">9261.0</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">fabp2</td>
-<td style="text-align: left;">1700.8</td>
-<td style="text-align: left;">1856.5</td>
-<td style="text-align: left;">1753.8</td>
-<td style="text-align: left;">1796.5</td>
-<td style="text-align: left;">1675.7</td>
-<td style="text-align: left;">1936.7</td>
-<td style="text-align: left;">1827.5</td>
-<td style="text-align: left;">1753.8</td>
+<td style="text-align: left;">1886.3</td>
+<td style="text-align: left;">1857.5</td>
+<td style="text-align: left;">1974.3</td>
+<td style="text-align: left;">1847.0</td>
+<td style="text-align: left;">1857.5</td>
+<td style="text-align: left;">1886.6</td>
+<td style="text-align: left;">1852.3</td>
+<td style="text-align: left;">1908.2</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">zonulin</td>
-<td style="text-align: left;">25.5</td>
-<td style="text-align: left;">26.2</td>
-<td style="text-align: left;">25.5</td>
-<td style="text-align: left;">27.0</td>
-<td style="text-align: left;">25.1</td>
-<td style="text-align: left;">28.2</td>
+<td style="text-align: left;">24.9</td>
+<td style="text-align: left;">26.6</td>
+<td style="text-align: left;">25.3</td>
 <td style="text-align: left;">25.6</td>
-<td style="text-align: left;">26.4</td>
+<td style="text-align: left;">25.1</td>
+<td style="text-align: left;">27.2</td>
+<td style="text-align: left;">25.2</td>
+<td style="text-align: left;">27.5</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">blood_aceticAcid</td>
-<td style="text-align: left;">2350.4</td>
-<td style="text-align: left;">2839.6</td>
-<td style="text-align: left;">2225.6</td>
-<td style="text-align: left;">2627.8</td>
-<td style="text-align: left;">2688.9</td>
-<td style="text-align: left;">1898.3</td>
-<td style="text-align: left;">2418.6</td>
-<td style="text-align: left;">2645.2</td>
+<td style="text-align: left;">2323.3</td>
+<td style="text-align: left;">3033.9</td>
+<td style="text-align: left;">2476.6</td>
+<td style="text-align: left;">2674.8</td>
+<td style="text-align: left;">2707.5</td>
+<td style="text-align: left;">2358.2</td>
+<td style="text-align: left;">2652.4</td>
+<td style="text-align: left;">2493.3</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">blood_propionicAcid</td>
-<td style="text-align: left;">168.4</td>
-<td style="text-align: left;">172.0</td>
-<td style="text-align: left;">165.7</td>
-<td style="text-align: left;">174.7</td>
-<td style="text-align: left;">162.2</td>
-<td style="text-align: left;">179.5</td>
-<td style="text-align: left;">170.0</td>
-<td style="text-align: left;">177.6</td>
+<td style="text-align: left;">177.1</td>
+<td style="text-align: left;">171.5</td>
+<td style="text-align: left;">179.7</td>
+<td style="text-align: left;">164.8</td>
+<td style="text-align: left;">161.9</td>
+<td style="text-align: left;">185.4</td>
+<td style="text-align: left;">182.1</td>
+<td style="text-align: left;">160.7</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">blood_butyricAcid</td>
-<td style="text-align: left;">93.2</td>
-<td style="text-align: left;">93.5</td>
-<td style="text-align: left;">92.8</td>
-<td style="text-align: left;">94.4</td>
-<td style="text-align: left;">94.3</td>
-<td style="text-align: left;">91.1</td>
-<td style="text-align: left;">92.0</td>
-<td style="text-align: left;">115.1</td>
+<td style="text-align: left;">100.5</td>
+<td style="text-align: left;">90.4</td>
+<td style="text-align: left;">99.8</td>
+<td style="text-align: left;">96.9</td>
+<td style="text-align: left;">99.5</td>
+<td style="text-align: left;">95.7</td>
+<td style="text-align: left;">97.3</td>
+<td style="text-align: left;">102.1</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">blood_valericAcid</td>
+<td style="text-align: left;">8.0</td>
 <td style="text-align: left;">8.4</td>
-<td style="text-align: left;">8.6</td>
 <td style="text-align: left;">8.4</td>
+<td style="text-align: left;">8.1</td>
+<td style="text-align: left;">8.0</td>
 <td style="text-align: left;">8.5</td>
-<td style="text-align: left;">7.9</td>
-<td style="text-align: left;">8.9</td>
-<td style="text-align: left;">8.5</td>
-<td style="text-align: left;">10.1</td>
+<td style="text-align: left;">8.2</td>
+<td style="text-align: left;">8.1</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">blood_hexanoicAcid</td>
-<td style="text-align: left;">38.4</td>
-<td style="text-align: left;">47.9</td>
-<td style="text-align: left;">39.9</td>
-<td style="text-align: left;">47.7</td>
-<td style="text-align: left;">47.7</td>
-<td style="text-align: left;">39.8</td>
-<td style="text-align: left;">44.4</td>
-<td style="text-align: left;">45.7</td>
+<td style="text-align: left;">42.3</td>
+<td style="text-align: left;">48.0</td>
+<td style="text-align: left;">40.3</td>
+<td style="text-align: left;">45.6</td>
+<td style="text-align: left;">44.8</td>
+<td style="text-align: left;">42.0</td>
+<td style="text-align: left;">44.7</td>
+<td style="text-align: left;">42.4</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">blood_isobutyricAcid</td>
-<td style="text-align: left;">91.9</td>
-<td style="text-align: left;">98.2</td>
-<td style="text-align: left;">99.3</td>
-<td style="text-align: left;">89.1</td>
-<td style="text-align: left;">97.2</td>
-<td style="text-align: left;">91.2</td>
-<td style="text-align: left;">94.2</td>
-<td style="text-align: left;">104.0</td>
+<td style="text-align: left;">93.5</td>
+<td style="text-align: left;">97.8</td>
+<td style="text-align: left;">102.7</td>
+<td style="text-align: left;">89.2</td>
+<td style="text-align: left;">97.5</td>
+<td style="text-align: left;">94.3</td>
+<td style="text-align: left;">93.5</td>
+<td style="text-align: left;">98.0</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">blood_isovalericAcid</td>
-<td style="text-align: left;">49.0</td>
-<td style="text-align: left;">54.1</td>
-<td style="text-align: left;">54.3</td>
-<td style="text-align: left;">48.6</td>
-<td style="text-align: left;">48.0</td>
-<td style="text-align: left;">54.3</td>
-<td style="text-align: left;">49.8</td>
-<td style="text-align: left;">63.6</td>
+<td style="text-align: left;">59.0</td>
+<td style="text-align: left;">53.1</td>
+<td style="text-align: left;">57.8</td>
+<td style="text-align: left;">53.6</td>
+<td style="text-align: left;">53.6</td>
+<td style="text-align: left;">60.4</td>
+<td style="text-align: left;">56.8</td>
+<td style="text-align: left;">52.4</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">blood_methylbutyricAcid</td>
+<td style="text-align: left;">68.4</td>
+<td style="text-align: left;">62.8</td>
+<td style="text-align: left;">73.3</td>
+<td style="text-align: left;">64.7</td>
+<td style="text-align: left;">66.3</td>
 <td style="text-align: left;">69.6</td>
-<td style="text-align: left;">65.0</td>
-<td style="text-align: left;">70.2</td>
-<td style="text-align: left;">66.0</td>
-<td style="text-align: left;">66.0</td>
-<td style="text-align: left;">70.9</td>
-<td style="text-align: left;">67.3</td>
-<td style="text-align: left;">71.1</td>
+<td style="text-align: left;">67.6</td>
+<td style="text-align: left;">67.5</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">richness_hill</td>
-<td style="text-align: left;">43.9</td>
-<td style="text-align: left;">49.4</td>
-<td style="text-align: left;">46.1</td>
-<td style="text-align: left;">48.4</td>
-<td style="text-align: left;">46.8</td>
-<td style="text-align: left;">46.1</td>
-<td style="text-align: left;">46.6</td>
-<td style="text-align: left;">41.2</td>
+<td style="text-align: left;">45.0</td>
+<td style="text-align: left;">48.9</td>
+<td style="text-align: left;">46.3</td>
+<td style="text-align: left;">47.3</td>
+<td style="text-align: left;">48.1</td>
+<td style="text-align: left;">44.2</td>
+<td style="text-align: left;">47.2</td>
+<td style="text-align: left;">40.9</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">richness_observed</td>
-<td style="text-align: left;">165</td>
-<td style="text-align: left;">192</td>
-<td style="text-align: left;">158</td>
-<td style="text-align: left;">183</td>
-<td style="text-align: left;">180</td>
-<td style="text-align: left;">171</td>
-<td style="text-align: left;">179</td>
-<td style="text-align: left;">149</td>
+<td style="text-align: left;">164</td>
+<td style="text-align: left;">188</td>
+<td style="text-align: left;">161</td>
+<td style="text-align: left;">178</td>
+<td style="text-align: left;">178</td>
+<td style="text-align: left;">167</td>
+<td style="text-align: left;">178</td>
+<td style="text-align: left;">151</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">evenness_pielou</td>
 <td style="text-align: left;">0.74</td>
 <td style="text-align: left;">0.75</td>
-<td style="text-align: left;">0.74</td>
-<td style="text-align: left;">0.75</td>
 <td style="text-align: left;">0.75</td>
 <td style="text-align: left;">0.74</td>
-<td style="text-align: left;">0.75</td>
+<td style="text-align: left;">0.74</td>
+<td style="text-align: left;">0.74</td>
+<td style="text-align: left;">0.74</td>
 <td style="text-align: left;">0.73</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">evenness_simpson</td>
-<td style="text-align: left;">0.16</td>
-<td style="text-align: left;">0.16</td>
-<td style="text-align: left;">0.16</td>
-<td style="text-align: left;">0.16</td>
-<td style="text-align: left;">0.16</td>
+<td style="text-align: left;">0.15</td>
 <td style="text-align: left;">0.15</td>
 <td style="text-align: left;">0.16</td>
+<td style="text-align: left;">0.15</td>
+<td style="text-align: left;">0.15</td>
+<td style="text-align: left;">0.15</td>
+<td style="text-align: left;">0.15</td>
 <td style="text-align: left;">0.15</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">diversity_shannon</td>
-<td style="text-align: left;">3.78</td>
-<td style="text-align: left;">3.90</td>
-<td style="text-align: left;">3.83</td>
+<td style="text-align: left;">3.80</td>
 <td style="text-align: left;">3.88</td>
-<td style="text-align: left;">3.85</td>
 <td style="text-align: left;">3.83</td>
-<td style="text-align: left;">3.84</td>
-<td style="text-align: left;">3.72</td>
+<td style="text-align: left;">3.85</td>
+<td style="text-align: left;">3.86</td>
+<td style="text-align: left;">3.78</td>
+<td style="text-align: left;">3.85</td>
+<td style="text-align: left;">3.71</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">diversity_invSimpson</td>
-<td style="text-align: left;">25.1</td>
-<td style="text-align: left;">30.5</td>
-<td style="text-align: left;">25.9</td>
 <td style="text-align: left;">25.8</td>
-<td style="text-align: left;">27.2</td>
-<td style="text-align: left;">24.5</td>
-<td style="text-align: left;">26.6</td>
-<td style="text-align: left;">22.3</td>
+<td style="text-align: left;">28.8</td>
+<td style="text-align: left;">28.4</td>
+<td style="text-align: left;">26.1</td>
+<td style="text-align: left;">28.1</td>
+<td style="text-align: left;">25.0</td>
+<td style="text-align: left;">27.5</td>
+<td style="text-align: left;">22.8</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">dominance_dbp</td>
 <td style="text-align: left;">0.11</td>
-<td style="text-align: left;">0.09</td>
-<td style="text-align: left;">0.10</td>
-<td style="text-align: left;">0.10</td>
-<td style="text-align: left;">0.10</td>
-<td style="text-align: left;">0.10</td>
-<td style="text-align: left;">0.10</td>
-<td style="text-align: left;">0.13</td>
+<td style="text-align: left;">0.11</td>
+<td style="text-align: left;">0.11</td>
+<td style="text-align: left;">0.11</td>
+<td style="text-align: left;">0.11</td>
+<td style="text-align: left;">0.12</td>
+<td style="text-align: left;">0.11</td>
+<td style="text-align: left;">0.12</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">dominance_coreAbundance</td>
 <td style="text-align: left;">0.85</td>
-<td style="text-align: left;">0.76</td>
+<td style="text-align: left;">0.79</td>
+<td style="text-align: left;">0.81</td>
+<td style="text-align: left;">0.81</td>
+<td style="text-align: left;">0.81</td>
 <td style="text-align: left;">0.81</td>
 <td style="text-align: left;">0.80</td>
-<td style="text-align: left;">0.81</td>
-<td style="text-align: left;">0.80</td>
-<td style="text-align: left;">0.80</td>
-<td style="text-align: left;">0.83</td>
+<td style="text-align: left;">0.82</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">rarity_logModuloSkewness</td>
@@ -3829,12 +3865,12 @@ border: 0;
 <td style="text-align: left;">divergence_toMedian</td>
 <td style="text-align: left;">0.55</td>
 <td style="text-align: left;">0.57</td>
-<td style="text-align: left;">0.55</td>
+<td style="text-align: left;">0.54</td>
+<td style="text-align: left;">0.57</td>
 <td style="text-align: left;">0.56</td>
+<td style="text-align: left;">0.57</td>
 <td style="text-align: left;">0.56</td>
-<td style="text-align: left;">0.56</td>
-<td style="text-align: left;">0.56</td>
-<td style="text-align: left;">0.56</td>
+<td style="text-align: left;">0.57</td>
 </tr>
 </tbody>
 </table>
@@ -3843,7 +3879,7 @@ border: 0;
 </div>
 <details>
 <summary>Code</summary>
-<div class="sourceCode cell-code" id="cb8"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="co"># write.csv(dat_results, file = &quot;1b_strata_baselineDescriptionTable.csv&quot;, row.names = TRUE)</span></span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="sourceCode cell-code" id="cb8"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="fu">write.csv</span>(dat_results, <span class="at">file =</span> <span class="st">&quot;1b_strata_baselineDescriptionTable.csv&quot;</span>, <span class="at">row.names =</span> <span class="cn">TRUE</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 </details>
 </div>
 </section>
