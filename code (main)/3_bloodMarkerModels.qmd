@@ -139,6 +139,8 @@ col_vector <- c("metabolites"  = "#4AA937",
 ```
 
 
+# Helper functions
+
 ```{r helper functions}
 # descriptive plot
 plot_variable <- function(dat, variable, cut_extremeValues = TRUE) {
@@ -337,22 +339,31 @@ compare_models <- function(y) {
   qq_gamma       <- m_gamma    %>% mgcViz::getViz() %>% mgcViz::qq.gamViz() +
     ggtitle("Gamma") + theme_minimal() + theme(plot.title = element_text(hjust = 0.5))
   
+  # 5) additionally test the difference between the fresh and the pasteurized intervention effects
+  dat_model_changedRef     <- dat_model %>% mutate(intervention = factor(intervention, levels = c("Pasteurized", "Fresh", "Baseline")))
+  m_gaussian_pastIntRef    <- estimate_model(dat_model_changedRef, y, family = gaussian())
+  m_gaussianLog_pastIntRef <- estimate_model(dat_model_changedRef, y, family = gaussian(), transformation = log)
+  m_gamma_pastIntRef       <- estimate_model(dat_model_changedRef, y, family = Gamma(link = "log"))
   
-  list("model_gaussian"           = m_gaussian,
-       "model_gaussian_sexInt"    = m_gaussian_sexInt,
-       "model_gaussian_ageInt"    = m_gaussian_ageInt,
-       "model_gaussian_bmiInt"    = m_gaussian_bmiInt,
+  
+  list("model_gaussian"            = m_gaussian,
+       "model_gaussian_pastIntRef" = m_gaussian_pastIntRef,
+       "model_gaussian_sexInt"     = m_gaussian_sexInt,
+       "model_gaussian_ageInt"     = m_gaussian_ageInt,
+       "model_gaussian_bmiInt"     = m_gaussian_bmiInt,
        "model_gaussian_sexInt_changedRef" = m_gaussian_sexInt_changedRef,
        "model_gaussian_ageInt_changedRef" = m_gaussian_ageInt_changedRef,
        "model_gaussian_bmiInt_changedRef" = m_gaussian_bmiInt_changedRef,
-       "model_gaussianLog"        = m_gaussianLog,
-       "model_gaussianLog_sexInt" = m_gaussianLog_sexInt,
-       "model_gaussianLog_ageInt" = m_gaussianLog_ageInt,
-       "model_gaussianLog_bmiInt" = m_gaussianLog_bmiInt,
+       "model_gaussianLog"            = m_gaussianLog,
+       "model_gaussianLog_pastIntRef" = m_gaussianLog_pastIntRef,
+       "model_gaussianLog_sexInt"     = m_gaussianLog_sexInt,
+       "model_gaussianLog_ageInt"     = m_gaussianLog_ageInt,
+       "model_gaussianLog_bmiInt"     = m_gaussianLog_bmiInt,
        "model_gaussianLog_sexInt_changedRef" = m_gaussianLog_sexInt_changedRef,
        "model_gaussianLog_ageInt_changedRef" = m_gaussianLog_ageInt_changedRef,
        "model_gaussianLog_bmiInt_changedRef" = m_gaussianLog_bmiInt_changedRef,
        "model_gamma"              = m_gamma,
+       "model_gamma_pastIntRef"   = m_gamma_pastIntRef,
        "model_gamma_sexInt"       = m_gamma_sexInt,
        "model_gamma_ageInt"       = m_gamma_ageInt,
        "model_gamma_bmiInt"       = m_gamma_bmiInt,
@@ -407,7 +418,7 @@ mgcViz::gridPrint(outputList_glc$qq_gaussian, outputList_glc$qq_gaussianLog, out
 #| fig.width: 8
 #| fig.height: 4
 
-m_glc        <- outputList_glc$model_gaussian
+m_glc <- outputList_glc$model_gaussian
 
 APCtools::create_modelSummary(list("Glucose" = m_glc), digits = 3)[[1]] %>% kable_styling()
 APCtools::plot_linearEffects(m_glc)
@@ -420,6 +431,25 @@ m_glc_ageInt_changedRef <- outputList_glc$model_gaussian_ageInt_changedRef
 m_glc_bmiInt            <- outputList_glc$model_gaussian_bmiInt
 m_glc_bmiInt_changedRef <- outputList_glc$model_gaussian_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_glc_int <- outputList_glc$model_gaussian_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_glc_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(pvalue = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se")) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 # Metabolic - Fructosamine
@@ -459,7 +489,7 @@ mgcViz::gridPrint(outputList_frc$qq_gaussian, outputList_frc$qq_gaussianLog, out
 #| fig.width: 8
 #| fig.height: 4
 
-m_frc        <- outputList_frc$model_gaussian
+m_frc <- outputList_frc$model_gaussian
 
 APCtools::create_modelSummary(list("Fructosamine" = m_frc), digits = 3)[[1]] %>% kable_styling()
 APCtools::plot_linearEffects(m_frc)
@@ -472,6 +502,25 @@ m_frc_ageInt_changedRef <- outputList_frc$model_gaussian_ageInt_changedRef
 m_frc_bmiInt            <- outputList_frc$model_gaussian_bmiInt
 m_frc_bmiInt_changedRef <- outputList_frc$model_gaussian_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_frc_int <- outputList_frc$model_gaussian_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_frc_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(pvalue = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se")) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 # Metabolic - Insulin
@@ -511,7 +560,7 @@ mgcViz::gridPrint(outputList_ins$qq_gaussian, outputList_ins$qq_gaussianLog, out
 #| fig.width: 8
 #| fig.height: 4
 
-m_ins        <- outputList_ins$model_gamma
+m_ins <- outputList_ins$model_gamma
 
 APCtools::create_modelSummary(list("Insulin" = m_ins), digits = 3)[[1]] %>% kable_styling()
 APCtools::plot_linearEffects(m_ins)
@@ -524,6 +573,29 @@ m_ins_ageInt_changedRef <- outputList_ins$model_gamma_ageInt_changedRef
 m_ins_bmiInt            <- outputList_ins$model_gamma_bmiInt
 m_ins_bmiInt_changedRef <- outputList_ins$model_gamma_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_ins_int <- outputList_ins$model_gamma_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_ins_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(coef_exp     = exp(coef),
+         se_exp       = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se"), -coef, -CI_lower, -CI_upper) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 # Inflammation - TNFR2
@@ -563,7 +635,7 @@ mgcViz::gridPrint(outputList_tnfr2$qq_gaussian, outputList_tnfr2$qq_gaussianLog,
 #| fig.width: 8
 #| fig.height: 4
 
-m_tnfr2        <- outputList_tnfr2$model_gamma
+m_tnfr2 <- outputList_tnfr2$model_gamma
 
 APCtools::create_modelSummary(list("TNFR" = m_tnfr2), digits = 3)[[1]] %>% kable_styling()
 APCtools::plot_linearEffects(m_tnfr2)
@@ -576,6 +648,29 @@ m_tnfr2_ageInt_changedRef <- outputList_tnfr2$model_gamma_ageInt_changedRef
 m_tnfr2_bmiInt            <- outputList_tnfr2$model_gamma_bmiInt
 m_tnfr2_bmiInt_changedRef <- outputList_tnfr2$model_gamma_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_tnfr2_int <- outputList_tnfr2$model_gamma_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_tnfr2_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(coef_exp     = exp(coef),
+         se_exp       = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se"), -coef, -CI_lower, -CI_upper) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 # Inflammation - IL6
@@ -615,7 +710,7 @@ mgcViz::gridPrint(outputList_il6$qq_gaussian, outputList_il6$qq_gaussianLog, out
 #| fig.width: 8
 #| fig.height: 4
 
-m_il6        <- outputList_il6$model_gamma
+m_il6 <- outputList_il6$model_gamma
 
 APCtools::create_modelSummary(list("IL6" = m_il6), digits = 3)[[1]] %>% kable_styling()
 APCtools::plot_linearEffects(m_il6)
@@ -628,6 +723,29 @@ m_il6_ageInt_changedRef <- outputList_il6$model_gamma_ageInt_changedRef
 m_il6_bmiInt            <- outputList_il6$model_gamma_bmiInt
 m_il6_bmiInt_changedRef <- outputList_il6$model_gamma_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_il6_int <- outputList_il6$model_gamma_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_il6_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(coef_exp     = exp(coef),
+         se_exp       = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se"), -coef, -CI_lower, -CI_upper) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 # Inflammation - hsCRP
@@ -667,7 +785,7 @@ mgcViz::gridPrint(outputList_scrp$qq_gaussian, outputList_scrp$qq_gaussianLog, o
 #| fig.width: 8
 #| fig.height: 4
 
-m_scrp        <- outputList_scrp$model_gamma
+m_scrp <- outputList_scrp$model_gamma
 
 APCtools::create_modelSummary(list("hsCRP" = m_scrp), digits = 3)[[1]] %>% kable_styling()
 APCtools::plot_linearEffects(m_scrp)
@@ -680,6 +798,29 @@ m_scrp_ageInt_changedRef <- outputList_scrp$model_gamma_ageInt_changedRef
 m_scrp_bmiInt            <- outputList_scrp$model_gamma_bmiInt
 m_scrp_bmiInt_changedRef <- outputList_scrp$model_gamma_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_scrp_int <- outputList_scrp$model_gamma_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_scrp_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(coef_exp     = exp(coef),
+         se_exp       = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se"), -coef, -CI_lower, -CI_upper) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 # Inflammation - RAGE
@@ -719,7 +860,7 @@ mgcViz::gridPrint(outputList_rage$qq_gaussian, outputList_rage$qq_gaussianLog, o
 #| fig.width: 8
 #| fig.height: 4
 
-m_rage        <- outputList_rage$model_gaussianLog
+m_rage <- outputList_rage$model_gaussianLog
 
 APCtools:::extract_summary_linearEffects(m_rage) %>% 
   mutate(coef_exp = exp(coef),
@@ -742,6 +883,29 @@ m_rage_ageInt_changedRef <- outputList_rage$model_gaussianLog_ageInt_changedRef
 m_rage_bmiInt            <- outputList_rage$model_gaussianLog_bmiInt
 m_rage_bmiInt_changedRef <- outputList_rage$model_gaussianLog_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_rage_int <- outputList_rage$model_gaussianLog_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_rage_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(coef_exp     = exp(coef),
+         se_exp       = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se"), -coef, -CI_lower, -CI_upper) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 # Leaky gut - LBP
@@ -781,7 +945,7 @@ mgcViz::gridPrint(outputList_lbp$qq_gaussian, outputList_lbp$qq_gaussianLog, out
 #| fig.width: 8
 #| fig.height: 4
 
-m_lbp        <- outputList_lbp$model_gaussianLog
+m_lbp <- outputList_lbp$model_gaussianLog
 
 APCtools:::extract_summary_linearEffects(m_lbp) %>% 
   mutate(coef_exp = exp(coef),
@@ -804,6 +968,29 @@ m_lbp_ageInt_changedRef <- outputList_lbp$model_gaussianLog_ageInt_changedRef
 m_lbp_bmiInt            <- outputList_lbp$model_gaussianLog_bmiInt
 m_lbp_bmiInt_changedRef <- outputList_lbp$model_gaussianLog_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_lbp_int <- outputList_lbp$model_gaussianLog_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_lbp_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(coef_exp     = exp(coef),
+         se_exp       = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se"), -coef, -CI_lower, -CI_upper) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 # Leaky gut - FABP2
@@ -843,7 +1030,7 @@ mgcViz::gridPrint(outputList_fabp2$qq_gaussian, outputList_fabp2$qq_gaussianLog,
 #| fig.width: 8
 #| fig.height: 4
 
-m_fabp2        <- outputList_fabp2$model_gaussian
+m_fabp2 <- outputList_fabp2$model_gaussian
 
 APCtools::create_modelSummary(list("FABP2" = m_fabp2), digits = 3)[[1]] %>% kable_styling()
 APCtools::plot_linearEffects(m_fabp2)
@@ -856,6 +1043,25 @@ m_fabp2_ageInt_changedRef <- outputList_fabp2$model_gaussian_ageInt_changedRef
 m_fabp2_bmiInt            <- outputList_fabp2$model_gaussian_bmiInt
 m_fabp2_bmiInt_changedRef <- outputList_fabp2$model_gaussian_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_fabp2_int <- outputList_fabp2$model_gaussian_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_fabp2_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(pvalue = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se")) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 # Leaky gut - Zonulin
@@ -895,7 +1101,7 @@ mgcViz::gridPrint(outputList_zonulin$qq_gaussian, outputList_zonulin$qq_gaussian
 #| fig.width: 8
 #| fig.height: 4
 
-m_zonulin        <- outputList_zonulin$model_gaussian
+m_zonulin <- outputList_zonulin$model_gaussian
 
 APCtools::create_modelSummary(list("Zonulin" = m_zonulin), digits = 3)[[1]] %>% kable_styling()
 APCtools::plot_linearEffects(m_zonulin)
@@ -908,6 +1114,26 @@ m_zonulin_ageInt_changedRef <- outputList_zonulin$model_gaussian_ageInt_changedR
 m_zonulin_bmiInt            <- outputList_zonulin$model_gaussian_bmiInt
 m_zonulin_bmiInt_changedRef <- outputList_zonulin$model_gaussian_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_zonulin_int <- outputList_zonulin$model_gaussian_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_zonulin_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(pvalue = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se")) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
+
 
 
 # SCRF - 2-Methylbutyric acid
@@ -947,7 +1173,7 @@ mgcViz::gridPrint(outputList_methylbutyric_acid2$qq_gaussian, outputList_methylb
 #| fig.width: 8
 #| fig.height: 4
 
-m_methylbutyric_acid2        <- outputList_methylbutyric_acid2$model_gaussianLog
+m_methylbutyric_acid2 <- outputList_methylbutyric_acid2$model_gaussianLog
 
 APCtools:::extract_summary_linearEffects(m_methylbutyric_acid2) %>% 
   mutate(coef_exp = exp(coef),
@@ -970,6 +1196,29 @@ m_methylbutyric_acid2_ageInt_changedRef <- outputList_methylbutyric_acid2$model_
 m_methylbutyric_acid2_bmiInt            <- outputList_methylbutyric_acid2$model_gaussianLog_bmiInt
 m_methylbutyric_acid2_bmiInt_changedRef <- outputList_methylbutyric_acid2$model_gaussianLog_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_methylbutyric_acid2_int <- outputList_methylbutyric_acid2$model_gaussianLog_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_methylbutyric_acid2_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(coef_exp     = exp(coef),
+         se_exp       = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se"), -coef, -CI_lower, -CI_upper) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 # SCRF - Acetic acid
@@ -1032,7 +1281,7 @@ mgcViz::gridPrint(outputList_acetic_acid$qq_gaussian, outputList_acetic_acid$qq_
 #| fig.width: 8
 #| fig.height: 4
 
-m_acetic_acid        <- outputList_acetic_acid$model_gamma
+m_acetic_acid <- outputList_acetic_acid$model_gamma
 
 APCtools:::extract_summary_linearEffects(m_acetic_acid) %>% 
   mutate(coef_exp = exp(coef),
@@ -1055,6 +1304,29 @@ m_acetic_acid_ageInt_changedRef <- outputList_acetic_acid$model_gamma_ageInt_cha
 m_acetic_acid_bmiInt            <- outputList_acetic_acid$model_gamma_bmiInt
 m_acetic_acid_bmiInt_changedRef <- outputList_acetic_acid$model_gamma_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_acetic_acid_int <- outputList_acetic_acid$model_gamma_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_acetic_acid_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(coef_exp     = exp(coef),
+         se_exp       = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se"), -coef, -CI_lower, -CI_upper) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 # SCRF - Butyric acid
@@ -1117,7 +1389,7 @@ mgcViz::gridPrint(outputList_butyric_acid$qq_gaussian, outputList_butyric_acid$q
 #| fig.width: 8
 #| fig.height: 4
 
-m_butyric_acid        <- outputList_butyric_acid$model_gamma
+m_butyric_acid <- outputList_butyric_acid$model_gamma
 
 APCtools:::extract_summary_linearEffects(m_butyric_acid) %>% 
   mutate(coef_exp = exp(coef),
@@ -1140,6 +1412,29 @@ m_butyric_acid_ageInt_changedRef <- outputList_butyric_acid$model_gamma_ageInt_c
 m_butyric_acid_bmiInt            <- outputList_butyric_acid$model_gamma_bmiInt
 m_butyric_acid_bmiInt_changedRef <- outputList_butyric_acid$model_gamma_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_butyric_acid_int <- outputList_butyric_acid$model_gamma_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_butyric_acid_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(coef_exp     = exp(coef),
+         se_exp       = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se"), -coef, -CI_lower, -CI_upper) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 # SCRF - Hexanoic acid
@@ -1202,7 +1497,7 @@ mgcViz::gridPrint(outputList_hexanoic_acid$qq_gaussian, outputList_hexanoic_acid
 #| fig.width: 8
 #| fig.height: 4
 
-m_hexanoic_acid        <- outputList_hexanoic_acid$model_gaussian
+m_hexanoic_acid <- outputList_hexanoic_acid$model_gaussian
 
 APCtools:::extract_summary_linearEffects(m_hexanoic_acid) %>% 
   mutate(pvalue       = case_when(param == "(Intercept)" ~ "-",
@@ -1221,6 +1516,25 @@ m_hexanoic_acid_ageInt_changedRef <- outputList_hexanoic_acid$model_gaussian_age
 m_hexanoic_acid_bmiInt            <- outputList_hexanoic_acid$model_gaussian_bmiInt
 m_hexanoic_acid_bmiInt_changedRef <- outputList_hexanoic_acid$model_gaussian_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_hexanoic_acid_int <- outputList_hexanoic_acid$model_gaussian_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_hexanoic_acid_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(pvalue = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se")) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 # SCRF - Isobutyric acid
@@ -1260,7 +1574,7 @@ mgcViz::gridPrint(outputList_isobutyric_acid$qq_gaussian, outputList_isobutyric_
 #| fig.width: 8
 #| fig.height: 4
 
-m_isobutyric_acid        <- outputList_isobutyric_acid$model_gamma
+m_isobutyric_acid <- outputList_isobutyric_acid$model_gamma
 
 APCtools:::extract_summary_linearEffects(m_isobutyric_acid) %>% 
   mutate(coef_exp = exp(coef),
@@ -1283,6 +1597,29 @@ m_isobutyric_acid_ageInt_changedRef <- outputList_isobutyric_acid$model_gamma_ag
 m_isobutyric_acid_bmiInt            <- outputList_isobutyric_acid$model_gamma_bmiInt
 m_isobutyric_acid_bmiInt_changedRef <- outputList_isobutyric_acid$model_gamma_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_isobutyric_acid_int <- outputList_isobutyric_acid$model_gamma_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_isobutyric_acid_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(coef_exp     = exp(coef),
+         se_exp       = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se"), -coef, -CI_lower, -CI_upper) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 # SCRF - Isovaleric acid
@@ -1345,7 +1682,7 @@ mgcViz::gridPrint(outputList_isovaleric_acid$qq_gaussian, outputList_isovaleric_
 #| fig.width: 8
 #| fig.height: 4
 
-m_isovaleric_acid        <- outputList_isovaleric_acid$model_gamma
+m_isovaleric_acid <- outputList_isovaleric_acid$model_gamma
 
 APCtools:::extract_summary_linearEffects(m_isovaleric_acid) %>% 
   mutate(coef_exp = exp(coef),
@@ -1368,6 +1705,29 @@ m_isovaleric_acid_ageInt_changedRef <- outputList_isovaleric_acid$model_gamma_ag
 m_isovaleric_acid_bmiInt            <- outputList_isovaleric_acid$model_gamma_bmiInt
 m_isovaleric_acid_bmiInt_changedRef <- outputList_isovaleric_acid$model_gamma_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_isovaleric_acid_int <- outputList_isovaleric_acid$model_gamma_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_isovaleric_acid_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(coef_exp     = exp(coef),
+         se_exp       = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se"), -coef, -CI_lower, -CI_upper) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 # SCRF - Propionic acid
@@ -1430,7 +1790,7 @@ mgcViz::gridPrint(outputList_propionic_acid$qq_gaussian, outputList_propionic_ac
 #| fig.width: 8
 #| fig.height: 4
 
-m_propionic_acid        <- outputList_propionic_acid$model_gamma
+m_propionic_acid <- outputList_propionic_acid$model_gamma
 
 APCtools:::extract_summary_linearEffects(m_propionic_acid) %>% 
   mutate(coef_exp = exp(coef),
@@ -1453,6 +1813,29 @@ m_propionic_acid_ageInt_changedRef <- outputList_propionic_acid$model_gamma_ageI
 m_propionic_acid_bmiInt            <- outputList_propionic_acid$model_gamma_bmiInt
 m_propionic_acid_bmiInt_changedRef <- outputList_propionic_acid$model_gamma_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_propionic_acid_int <- outputList_propionic_acid$model_gamma_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_propionic_acid_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(coef_exp     = exp(coef),
+         se_exp       = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se"), -coef, -CI_lower, -CI_upper) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 # SCRF - Valeric acid
@@ -1515,7 +1898,7 @@ mgcViz::gridPrint(outputList_valeric_acid$qq_gaussian, outputList_valeric_acid$q
 #| fig.width: 8
 #| fig.height: 4
 
-m_valeric_acid        <- outputList_valeric_acid$model_gaussian
+m_valeric_acid <- outputList_valeric_acid$model_gaussian
 
 APCtools:::extract_summary_linearEffects(m_valeric_acid) %>% 
   mutate(pvalue       = case_when(param == "(Intercept)" ~ "-",
@@ -1534,6 +1917,25 @@ m_valeric_acid_ageInt_changedRef <- outputList_valeric_acid$model_gaussian_ageIn
 m_valeric_acid_bmiInt            <- outputList_valeric_acid$model_gaussian_bmiInt
 m_valeric_acid_bmiInt_changedRef <- outputList_valeric_acid$model_gaussian_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_valeric_acid_int <- outputList_valeric_acid$model_gaussian_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_valeric_acid_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(pvalue = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se")) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 # Overview table of all models
@@ -2249,7 +2651,7 @@ gg_gaussian + theme(axis.text.x = element_blank()) +
   gg_gaussian_bmiInt + ggtitle("BMI-specific intervention effects") + theme(strip.text = element_blank()) +
   gg_exp_bmiInt + ggtitle("BMI-specific intervention effects") + theme(strip.text = element_blank()) +
   patchwork::plot_layout(design = layout)
-# ggsave("FigureS5_modelResults_mainMarkers_full.png", width = 12, height = 15)
+# ggsave("FigureS4_modelResults_mainMarkers_full.png", width = 12, height = 15)
 ```
 
 
@@ -2787,7 +3189,7 @@ gg2 <- results_dat %>%
 
 # joint plot
 gg1 / gg2
-# ggsave("FigureS3_modelResults_mainMarkers_controlVariables.png", width = 8, height = 10)
+# ggsave("FigureS2_modelResults_mainMarkers_controlVariables.png", width = 8, height = 10)
 ```
 
 

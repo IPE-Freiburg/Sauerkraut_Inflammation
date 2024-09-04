@@ -127,6 +127,8 @@ dat_model <- dat_model %>%
 ```
 
 
+# Helper functions
+
 ```{r helper functions}
 # descriptive plot
 plot_variable <- function(dat, variable, cut_extremeValues = TRUE) {
@@ -325,22 +327,31 @@ compare_models <- function(y) {
   qq_gamma       <- m_gamma    %>% mgcViz::getViz() %>% mgcViz::qq.gamViz() +
     ggtitle("Gamma") + theme_minimal() + theme(plot.title = element_text(hjust = 0.5))
   
+  # 5) additionally test the difference between the fresh and the pasteurized intervention effects
+  dat_model_changedRef     <- dat_model %>% mutate(intervention = factor(intervention, levels = c("Pasteurized", "Fresh", "Baseline")))
+  m_gaussian_pastIntRef    <- estimate_model(dat_model_changedRef, y, family = gaussian())
+  m_gaussianLog_pastIntRef <- estimate_model(dat_model_changedRef, y, family = gaussian(), transformation = log)
+  m_gamma_pastIntRef       <- estimate_model(dat_model_changedRef, y, family = Gamma(link = "log"))
   
-  list("model_gaussian"           = m_gaussian,
-       "model_gaussian_sexInt"    = m_gaussian_sexInt,
-       "model_gaussian_ageInt"    = m_gaussian_ageInt,
-       "model_gaussian_bmiInt"    = m_gaussian_bmiInt,
+  
+  list("model_gaussian"            = m_gaussian,
+       "model_gaussian_pastIntRef" = m_gaussian_pastIntRef,
+       "model_gaussian_sexInt"     = m_gaussian_sexInt,
+       "model_gaussian_ageInt"     = m_gaussian_ageInt,
+       "model_gaussian_bmiInt"     = m_gaussian_bmiInt,
        "model_gaussian_sexInt_changedRef" = m_gaussian_sexInt_changedRef,
        "model_gaussian_ageInt_changedRef" = m_gaussian_ageInt_changedRef,
        "model_gaussian_bmiInt_changedRef" = m_gaussian_bmiInt_changedRef,
-       "model_gaussianLog"        = m_gaussianLog,
-       "model_gaussianLog_sexInt" = m_gaussianLog_sexInt,
-       "model_gaussianLog_ageInt" = m_gaussianLog_ageInt,
-       "model_gaussianLog_bmiInt" = m_gaussianLog_bmiInt,
+       "model_gaussianLog"            = m_gaussianLog,
+       "model_gaussianLog_pastIntRef" = m_gaussianLog_pastIntRef,
+       "model_gaussianLog_sexInt"     = m_gaussianLog_sexInt,
+       "model_gaussianLog_ageInt"     = m_gaussianLog_ageInt,
+       "model_gaussianLog_bmiInt"     = m_gaussianLog_bmiInt,
        "model_gaussianLog_sexInt_changedRef" = m_gaussianLog_sexInt_changedRef,
        "model_gaussianLog_ageInt_changedRef" = m_gaussianLog_ageInt_changedRef,
        "model_gaussianLog_bmiInt_changedRef" = m_gaussianLog_bmiInt_changedRef,
        "model_gamma"              = m_gamma,
+       "model_gamma_pastIntRef"   = m_gamma_pastIntRef,
        "model_gamma_sexInt"       = m_gamma_sexInt,
        "model_gamma_ageInt"       = m_gamma_ageInt,
        "model_gamma_bmiInt"       = m_gamma_bmiInt,
@@ -406,6 +417,29 @@ m_sys_ageInt_changedRef <- outputList_sys$model_gamma_ageInt_changedRef
 m_sys_bmiInt            <- outputList_sys$model_gamma_bmiInt
 m_sys_bmiInt_changedRef <- outputList_sys$model_gamma_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_sys_int <- outputList_sys$model_gamma_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_sys_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(coef_exp     = exp(coef),
+         se_exp       = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se"), -coef, -CI_lower, -CI_upper) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 ## Sensitivity analysis
@@ -482,6 +516,29 @@ m_dia_ageInt_changedRef <- outputList_dia$model_gamma_ageInt_changedRef
 m_dia_bmiInt            <- outputList_dia$model_gamma_bmiInt
 m_dia_bmiInt_changedRef <- outputList_dia$model_gamma_bmiInt_changedRef
 ```
+
+
+##### Effect fresh vs. pasteurized intervention
+
+When using 'pasteurized intervention' as the reference category in the final model,
+the following 'fresh intervention' effect is estimated:
+
+```{r}
+m_dia_int <- outputList_dia$model_gamma_pastIntRef
+
+APCtools:::extract_summary_linearEffects(m_dia_int) %>% 
+  filter(param == "interventionFresh") %>% 
+  mutate(coef_exp     = exp(coef),
+         se_exp       = exp(se),
+         CI_lower_exp = exp(CI_lower),
+         CI_upper_exp = exp(CI_upper),
+         pvalue       = round(pvalue, 4),
+         across(!contains("param") & !contains("pvalue"), function(x) { round(x, 3) })) %>% 
+  select(!contains("pvalue"), pvalue, -contains("se"), -coef, -CI_lower, -CI_upper) %>% 
+  kable() %>% 
+  kable_styling()
+```
+
 
 
 ## Sensitivity analysis
@@ -1173,7 +1230,7 @@ gg_exp + theme(axis.text.x = element_blank()) +
   gg_exp_ageInt + ggtitle("age-specific intervention effects") + theme(strip.text = element_blank(), axis.text.x = element_blank(), panel.grid.minor.y = element_blank()) +
   gg_exp_bmiInt + ggtitle("BMI-specific intervention effects") + theme(strip.text = element_blank(), panel.grid.minor.y = element_blank()) +
   patchwork::plot_layout(design = layout)
-# ggsave("FigureS6_modelResults_bloodPressure_full.png", width = 10, height = 10)
+# ggsave("FigureS5_modelResults_bloodPressure_full.png", width = 10, height = 10)
 ```
 
 
@@ -1344,7 +1401,7 @@ C
 #| fig-height: 5
 
 gg_covars
-# ggsave("FigureS4_modelResults_bloodPressure_controlVariables.png", width = 8, height = 5)
+# ggsave("FigureS3_modelResults_bloodPressure_controlVariables.png", width = 8, height = 5)
 ```
 
 
