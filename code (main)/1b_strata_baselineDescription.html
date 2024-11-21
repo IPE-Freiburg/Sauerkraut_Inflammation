@@ -3347,11 +3347,9 @@ border: 0;
 <span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>         <span class="at">bmi_cat =</span> <span class="fu">case_when</span>(bmi_t0 <span class="sc">&lt;</span> <span class="dv">25</span> <span class="sc">~</span> <span class="fu">paste0</span>(<span class="st">&quot;[&quot;</span>, <span class="fu">floor</span>(<span class="fu">min</span>(bmi_t0)), <span class="st">&quot;, 25)&quot;</span>),</span>
 <span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>                             <span class="cn">TRUE</span>        <span class="sc">~</span> <span class="fu">paste0</span>(<span class="st">&quot;[25, &quot;</span>, <span class="fu">ceiling</span>(<span class="fu">max</span>(bmi_t0)), <span class="st">&quot;]&quot;</span>)),</span>
 <span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>         <span class="at">bmi_cat =</span> <span class="fu">factor</span>(bmi_cat),</span>
-<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>         <span class="at">hwr_cat =</span> <span class="fu">case_when</span>(<span class="fu">is.na</span>(hipWaistRatio_t0)                     <span class="sc">~</span> <span class="cn">NA_character_</span>,</span>
-<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>                             (gender <span class="sc">==</span> <span class="st">&quot;M&quot;</span>) <span class="sc">&amp;</span> (hipWaistRatio_t0 <span class="sc">&gt;=</span> .<span class="dv">9</span>)  <span class="sc">~</span> <span class="st">&quot;high&quot;</span>,</span>
-<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>                             (gender <span class="sc">==</span> <span class="st">&quot;W&quot;</span>) <span class="sc">&amp;</span> (hipWaistRatio_t0 <span class="sc">&gt;=</span> .<span class="dv">85</span>) <span class="sc">~</span> <span class="st">&quot;high&quot;</span>,</span>
-<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>                             <span class="cn">TRUE</span>                                        <span class="sc">~</span> <span class="st">&quot;normal&quot;</span>),</span>
-<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>         <span class="at">hwr_cat =</span> <span class="fu">factor</span>(hwr_cat, <span class="at">levels =</span> <span class="fu">c</span>(<span class="st">&quot;normal&quot;</span>, <span class="st">&quot;high&quot;</span>)))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>         <span class="at">dailyFiber_cat  =</span> <span class="fu">case_when</span>(dailyConsumption_fiber <span class="sc">&gt;=</span> <span class="dv">30</span> <span class="sc">~</span> <span class="st">&quot;&gt;= 30g&quot;</span>,</span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>                                     <span class="cn">TRUE</span>                         <span class="sc">~</span> <span class="st">&quot;&lt; 30g&quot;</span>),</span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>         <span class="at">dailyFiber_cat  =</span> <span class="fu">factor</span>(dailyFiber_cat))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 </details>
 </div>
 <p>Limit data to baseline measurements (T1 and T3) and average over these baseline timepoints per person</p>
@@ -3364,38 +3362,45 @@ border: 0;
 <span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarize</span>(<span class="at">age                      =</span> <span class="fu">first</span>(age),</span>
 <span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>            <span class="at">gender                   =</span> <span class="fu">first</span>(gender),</span>
 <span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>            <span class="at">bmi_t0                   =</span> <span class="fu">first</span>(bmi_t0),</span>
-<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>            <span class="at">hwr_cat                  =</span> <span class="fu">first</span>(hwr_cat),</span>
-<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>            <span class="at">hipWaistRatio_t0         =</span> <span class="fu">first</span>(hipWaistRatio_t0),</span>
-<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>            <span class="at">bloodPressure_avgSys     =</span> <span class="fu">mean</span>(bloodPressure_avgSys, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>            <span class="at">bloodPressure_avgDia     =</span> <span class="fu">mean</span>(bloodPressure_avgDia, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>            <span class="at">fructosamine             =</span> <span class="fu">mean</span>(fructosamine, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>            <span class="at">glucose                  =</span> <span class="fu">mean</span>(glucose, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>            <span class="at">insulin                  =</span> <span class="fu">mean</span>(insulin, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>            <span class="at">il6                      =</span> <span class="fu">mean</span>(il6, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>            <span class="at">scrp                     =</span> <span class="fu">mean</span>(scrp, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>            <span class="at">tnfr2                    =</span> <span class="fu">mean</span>(tnfr2, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>            <span class="at">rage                     =</span> <span class="fu">mean</span>(rage, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>            <span class="at">lbp                      =</span> <span class="fu">mean</span>(lbp, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>            <span class="at">fabp2                    =</span> <span class="fu">mean</span>(fabp2, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>            <span class="at">zonulin                  =</span> <span class="fu">mean</span>(zonulin, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_aceticAcid         =</span> <span class="fu">mean</span>(blood_aceticAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_propionicAcid      =</span> <span class="fu">mean</span>(blood_propionicAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_butyricAcid        =</span> <span class="fu">mean</span>(blood_butyricAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_valericAcid        =</span> <span class="fu">mean</span>(blood_valericAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_hexanoicAcid       =</span> <span class="fu">mean</span>(blood_hexanoicAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_isobutyricAcid     =</span> <span class="fu">mean</span>(blood_isobutyricAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_isovalericAcid     =</span> <span class="fu">mean</span>(blood_isovalericAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_methylbutyricAcid  =</span> <span class="fu">mean</span>(blood_methylbutyricAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a>            <span class="at">richness_hill            =</span> <span class="fu">mean</span>(richness_hill, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-30"><a href="#cb5-30" aria-hidden="true" tabindex="-1"></a>            <span class="at">richness_observed        =</span> <span class="fu">mean</span>(richness_observed, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-31"><a href="#cb5-31" aria-hidden="true" tabindex="-1"></a>            <span class="at">evenness_pielou          =</span> <span class="fu">mean</span>(evenness_pielou, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-32"><a href="#cb5-32" aria-hidden="true" tabindex="-1"></a>            <span class="at">evenness_simpson         =</span> <span class="fu">mean</span>(evenness_simpson, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a>            <span class="at">diversity_shannon        =</span> <span class="fu">mean</span>(diversity_shannon, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-34"><a href="#cb5-34" aria-hidden="true" tabindex="-1"></a>            <span class="at">diversity_invSimpson     =</span> <span class="fu">mean</span>(diversity_invSimpson, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-35"><a href="#cb5-35" aria-hidden="true" tabindex="-1"></a>            <span class="at">dominance_dbp            =</span> <span class="fu">mean</span>(dominance_dbp, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-36"><a href="#cb5-36" aria-hidden="true" tabindex="-1"></a>            <span class="at">dominance_coreAbundance  =</span> <span class="fu">mean</span>(dominance_coreAbundance, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-37"><a href="#cb5-37" aria-hidden="true" tabindex="-1"></a>            <span class="at">rarity_logModuloSkewness =</span> <span class="fu">mean</span>(rarity_logModuloSkewness, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb5-38"><a href="#cb5-38" aria-hidden="true" tabindex="-1"></a>            <span class="at">divergence_toMedian      =</span> <span class="fu">mean</span>(divergence_toMedian, <span class="at">na.rm =</span> <span class="cn">TRUE</span>))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>            <span class="at">dailyConsumption_fiber   =</span> <span class="fu">first</span>(dailyConsumption_fiber),</span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>            <span class="at">bloodPressure_avgSys     =</span> <span class="fu">mean</span>(bloodPressure_avgSys, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>            <span class="at">bloodPressure_avgDia     =</span> <span class="fu">mean</span>(bloodPressure_avgDia, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>            <span class="at">fructosamine             =</span> <span class="fu">mean</span>(fructosamine, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>            <span class="at">glucose                  =</span> <span class="fu">mean</span>(glucose, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>            <span class="at">insulin                  =</span> <span class="fu">mean</span>(insulin, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>            <span class="at">il6                      =</span> <span class="fu">mean</span>(il6, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>            <span class="at">scrp                     =</span> <span class="fu">mean</span>(scrp, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>            <span class="at">tnfr2                    =</span> <span class="fu">mean</span>(tnfr2, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>            <span class="at">rage                     =</span> <span class="fu">mean</span>(rage, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>            <span class="at">lbp                      =</span> <span class="fu">mean</span>(lbp, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>            <span class="at">fabp2                    =</span> <span class="fu">mean</span>(fabp2, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>            <span class="at">zonulin                  =</span> <span class="fu">mean</span>(zonulin, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_aceticAcid         =</span> <span class="fu">mean</span>(blood_aceticAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_propionicAcid      =</span> <span class="fu">mean</span>(blood_propionicAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_butyricAcid        =</span> <span class="fu">mean</span>(blood_butyricAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_valericAcid        =</span> <span class="fu">mean</span>(blood_valericAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_hexanoicAcid       =</span> <span class="fu">mean</span>(blood_hexanoicAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_isobutyricAcid     =</span> <span class="fu">mean</span>(blood_isobutyricAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_isovalericAcid     =</span> <span class="fu">mean</span>(blood_isovalericAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a>            <span class="at">blood_methylbutyricAcid  =</span> <span class="fu">mean</span>(blood_methylbutyricAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a>            <span class="at">stool_aceticAcid         =</span> <span class="fu">mean</span>(stool_aceticAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a>            <span class="at">stool_propionicAcid      =</span> <span class="fu">mean</span>(stool_propionicAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-30"><a href="#cb5-30" aria-hidden="true" tabindex="-1"></a>            <span class="at">stool_butyricAcid        =</span> <span class="fu">mean</span>(stool_butyricAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-31"><a href="#cb5-31" aria-hidden="true" tabindex="-1"></a>            <span class="at">stool_valericAcid        =</span> <span class="fu">mean</span>(stool_valericAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-32"><a href="#cb5-32" aria-hidden="true" tabindex="-1"></a>            <span class="at">stool_hexanoicAcid       =</span> <span class="fu">mean</span>(stool_hexanoicAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a>            <span class="at">stool_isobutyricAcid     =</span> <span class="fu">mean</span>(stool_isobutyricAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-34"><a href="#cb5-34" aria-hidden="true" tabindex="-1"></a>            <span class="at">stool_isovalericAcid     =</span> <span class="fu">mean</span>(stool_isovalericAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-35"><a href="#cb5-35" aria-hidden="true" tabindex="-1"></a>            <span class="at">stool_methylbutyricAcid  =</span> <span class="fu">mean</span>(stool_methylbutyricAcid, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-36"><a href="#cb5-36" aria-hidden="true" tabindex="-1"></a>            <span class="at">richness_hill            =</span> <span class="fu">mean</span>(richness_hill, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-37"><a href="#cb5-37" aria-hidden="true" tabindex="-1"></a>            <span class="at">richness_observed        =</span> <span class="fu">mean</span>(richness_observed, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-38"><a href="#cb5-38" aria-hidden="true" tabindex="-1"></a>            <span class="at">evenness_pielou          =</span> <span class="fu">mean</span>(evenness_pielou, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-39"><a href="#cb5-39" aria-hidden="true" tabindex="-1"></a>            <span class="at">evenness_simpson         =</span> <span class="fu">mean</span>(evenness_simpson, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-40"><a href="#cb5-40" aria-hidden="true" tabindex="-1"></a>            <span class="at">diversity_shannon        =</span> <span class="fu">mean</span>(diversity_shannon, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-41"><a href="#cb5-41" aria-hidden="true" tabindex="-1"></a>            <span class="at">diversity_invSimpson     =</span> <span class="fu">mean</span>(diversity_invSimpson, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-42"><a href="#cb5-42" aria-hidden="true" tabindex="-1"></a>            <span class="at">dominance_dbp            =</span> <span class="fu">mean</span>(dominance_dbp, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-43"><a href="#cb5-43" aria-hidden="true" tabindex="-1"></a>            <span class="at">dominance_coreAbundance  =</span> <span class="fu">mean</span>(dominance_coreAbundance, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-44"><a href="#cb5-44" aria-hidden="true" tabindex="-1"></a>            <span class="at">rarity_logModuloSkewness =</span> <span class="fu">mean</span>(rarity_logModuloSkewness, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-45"><a href="#cb5-45" aria-hidden="true" tabindex="-1"></a>            <span class="at">divergence_toMedian      =</span> <span class="fu">mean</span>(divergence_toMedian, <span class="at">na.rm =</span> <span class="cn">TRUE</span>))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 </details>
 </div>
 </section>
@@ -3413,7 +3418,7 @@ border: 0;
 <span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>             <span class="at">age                      =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>age) <span class="sc">%&gt;%</span> <span class="fu">round</span>(),</span>
 <span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>             <span class="at">gender_male              =</span> <span class="fu">paste0</span>(<span class="fu">round</span>(<span class="dv">100</span> <span class="sc">*</span> <span class="fu">prop.table</span>(<span class="fu">table</span>(dat_subgroup<span class="sc">$</span>gender))[<span class="st">&quot;M&quot;</span>]), <span class="st">&quot;%&quot;</span>),</span>
 <span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>             <span class="at">BMI                      =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>bmi_t0)                         <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
-<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>             <span class="at">hipWaistRatio            =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>hipWaistRatio_t0, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">2</span>),</span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>             <span class="at">dailyConsumption_fiber   =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>dailyConsumption_fiber)         <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
 <span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>             <span class="at">bloodPressure_avgSys     =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>bloodPressure_avgSys, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
 <span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>             <span class="at">bloodPressure_avgDia     =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>bloodPressure_avgDia, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
 <span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a>             <span class="at">fructosamine             =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>fructosamine)                   <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
@@ -3434,17 +3439,25 @@ border: 0;
 <span id="cb6-26"><a href="#cb6-26" aria-hidden="true" tabindex="-1"></a>             <span class="at">blood_isobutyricAcid     =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>blood_isobutyricAcid)           <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
 <span id="cb6-27"><a href="#cb6-27" aria-hidden="true" tabindex="-1"></a>             <span class="at">blood_isovalericAcid     =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>blood_isovalericAcid)           <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
 <span id="cb6-28"><a href="#cb6-28" aria-hidden="true" tabindex="-1"></a>             <span class="at">blood_methylbutyricAcid  =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>blood_methylbutyricAcid)        <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
-<span id="cb6-29"><a href="#cb6-29" aria-hidden="true" tabindex="-1"></a>             <span class="at">richness_hill            =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>richness_hill)                  <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
-<span id="cb6-30"><a href="#cb6-30" aria-hidden="true" tabindex="-1"></a>             <span class="at">richness_observed        =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>richness_observed)              <span class="sc">%&gt;%</span> <span class="fu">round</span>(),</span>
-<span id="cb6-31"><a href="#cb6-31" aria-hidden="true" tabindex="-1"></a>             <span class="at">evenness_pielou          =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>evenness_pielou)                <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">2</span>),</span>
-<span id="cb6-32"><a href="#cb6-32" aria-hidden="true" tabindex="-1"></a>             <span class="at">evenness_simpson         =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>evenness_simpson)               <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">2</span>),</span>
-<span id="cb6-33"><a href="#cb6-33" aria-hidden="true" tabindex="-1"></a>             <span class="at">diversity_shannon        =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>diversity_shannon)              <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">2</span>),</span>
-<span id="cb6-34"><a href="#cb6-34" aria-hidden="true" tabindex="-1"></a>             <span class="at">diversity_invSimpson     =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>diversity_invSimpson)           <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
-<span id="cb6-35"><a href="#cb6-35" aria-hidden="true" tabindex="-1"></a>             <span class="at">dominance_dbp            =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>dominance_dbp)                  <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">2</span>),</span>
-<span id="cb6-36"><a href="#cb6-36" aria-hidden="true" tabindex="-1"></a>             <span class="at">dominance_coreAbundance  =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>dominance_coreAbundance)        <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">2</span>),</span>
-<span id="cb6-37"><a href="#cb6-37" aria-hidden="true" tabindex="-1"></a>             <span class="at">rarity_logModuloSkewness =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>rarity_logModuloSkewness)       <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">2</span>),</span>
-<span id="cb6-38"><a href="#cb6-38" aria-hidden="true" tabindex="-1"></a>             <span class="at">divergence_toMedian      =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>divergence_toMedian)            <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">2</span>))</span>
-<span id="cb6-39"><a href="#cb6-39" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<span id="cb6-29"><a href="#cb6-29" aria-hidden="true" tabindex="-1"></a>             <span class="at">stool_aceticAcid         =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>stool_aceticAcid)               <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
+<span id="cb6-30"><a href="#cb6-30" aria-hidden="true" tabindex="-1"></a>             <span class="at">stool_propionicAcid      =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>stool_propionicAcid)            <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
+<span id="cb6-31"><a href="#cb6-31" aria-hidden="true" tabindex="-1"></a>             <span class="at">stool_butyricAcid        =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>stool_butyricAcid)              <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
+<span id="cb6-32"><a href="#cb6-32" aria-hidden="true" tabindex="-1"></a>             <span class="at">stool_valericAcid        =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>stool_valericAcid)              <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
+<span id="cb6-33"><a href="#cb6-33" aria-hidden="true" tabindex="-1"></a>             <span class="at">stool_hexanoicAcid       =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>stool_hexanoicAcid)             <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
+<span id="cb6-34"><a href="#cb6-34" aria-hidden="true" tabindex="-1"></a>             <span class="at">stool_isobutyricAcid     =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>stool_isobutyricAcid)           <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
+<span id="cb6-35"><a href="#cb6-35" aria-hidden="true" tabindex="-1"></a>             <span class="at">stool_isovalericAcid     =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>stool_isovalericAcid)           <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
+<span id="cb6-36"><a href="#cb6-36" aria-hidden="true" tabindex="-1"></a>             <span class="at">stool_methylbutyricAcid  =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>stool_methylbutyricAcid)        <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
+<span id="cb6-37"><a href="#cb6-37" aria-hidden="true" tabindex="-1"></a>             <span class="at">richness_hill            =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>richness_hill)                  <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
+<span id="cb6-38"><a href="#cb6-38" aria-hidden="true" tabindex="-1"></a>             <span class="at">richness_observed        =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>richness_observed)              <span class="sc">%&gt;%</span> <span class="fu">round</span>(),</span>
+<span id="cb6-39"><a href="#cb6-39" aria-hidden="true" tabindex="-1"></a>             <span class="at">evenness_pielou          =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>evenness_pielou)                <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">2</span>),</span>
+<span id="cb6-40"><a href="#cb6-40" aria-hidden="true" tabindex="-1"></a>             <span class="at">evenness_simpson         =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>evenness_simpson)               <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">2</span>),</span>
+<span id="cb6-41"><a href="#cb6-41" aria-hidden="true" tabindex="-1"></a>             <span class="at">diversity_shannon        =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>diversity_shannon)              <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">2</span>),</span>
+<span id="cb6-42"><a href="#cb6-42" aria-hidden="true" tabindex="-1"></a>             <span class="at">diversity_invSimpson     =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>diversity_invSimpson)           <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>),</span>
+<span id="cb6-43"><a href="#cb6-43" aria-hidden="true" tabindex="-1"></a>             <span class="at">dominance_dbp            =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>dominance_dbp)                  <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">2</span>),</span>
+<span id="cb6-44"><a href="#cb6-44" aria-hidden="true" tabindex="-1"></a>             <span class="at">dominance_coreAbundance  =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>dominance_coreAbundance)        <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">2</span>),</span>
+<span id="cb6-45"><a href="#cb6-45" aria-hidden="true" tabindex="-1"></a>             <span class="at">rarity_logModuloSkewness =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>rarity_logModuloSkewness)       <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">2</span>),</span>
+<span id="cb6-46"><a href="#cb6-46" aria-hidden="true" tabindex="-1"></a>             <span class="at">divergence_toMedian      =</span> <span class="fu">median</span>(dat_subgroup<span class="sc">$</span>divergence_toMedian)            <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">2</span>))</span>
+<span id="cb6-47"><a href="#cb6-47" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 </details>
 </div>
 <div class="cell page-columns page-full">
@@ -3456,8 +3469,8 @@ border: 0;
 <span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>                          <span class="st">&quot;gender female&quot;</span> <span class="ot">=</span> dat <span class="sc">%&gt;%</span> <span class="fu">filter</span>(gender <span class="sc">==</span> <span class="st">&quot;W&quot;</span>),</span>
 <span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>                          <span class="st">&quot;BMI &lt; 25&quot;</span>      <span class="ot">=</span> dat <span class="sc">%&gt;%</span> <span class="fu">filter</span>(bmi_t0 <span class="sc">&lt;</span> <span class="dv">25</span>),</span>
 <span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>                          <span class="st">&quot;BMI &gt;= 25&quot;</span>     <span class="ot">=</span> dat <span class="sc">%&gt;%</span> <span class="fu">filter</span>(bmi_t0 <span class="sc">&gt;=</span> <span class="dv">25</span>),</span>
-<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>                          <span class="st">&quot;HWR normal&quot;</span>    <span class="ot">=</span> dat <span class="sc">%&gt;%</span> <span class="fu">filter</span>(hwr_cat <span class="sc">==</span> <span class="st">&quot;normal&quot;</span>),</span>
-<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a>                          <span class="st">&quot;HWR high&quot;</span>      <span class="ot">=</span> dat <span class="sc">%&gt;%</span> <span class="fu">filter</span>(hwr_cat <span class="sc">==</span> <span class="st">&quot;high&quot;</span>))</span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>                          <span class="st">&quot;fiber &lt; 30g&quot;</span>   <span class="ot">=</span> dat <span class="sc">%&gt;%</span> <span class="fu">filter</span>(dailyConsumption_fiber <span class="sc">&lt;</span> <span class="dv">30</span>),</span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a>                          <span class="st">&quot;fiber &gt;= 30g&quot;</span>  <span class="ot">=</span> dat <span class="sc">%&gt;%</span> <span class="fu">filter</span>(dailyConsumption_fiber <span class="sc">&gt;=</span> <span class="dv">30</span>))</span>
 <span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a>dat_results_list <span class="ot">&lt;-</span> <span class="fu">lapply</span>(dat_subgroup_list, create_subgroupDescription)</span>
 <span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a>dat_results      <span class="ot">&lt;-</span> dat_results_list <span class="sc">%&gt;%</span> dplyr<span class="sc">::</span><span class="fu">bind_rows</span>() <span class="sc">%&gt;%</span> </span>
@@ -3482,8 +3495,8 @@ border: 0;
 <th style="text-align: left;" data-quarto-table-cell-role="th">gender female</th>
 <th style="text-align: left;" data-quarto-table-cell-role="th">BMI &lt; 25</th>
 <th style="text-align: left;" data-quarto-table-cell-role="th">BMI &gt;= 25</th>
-<th style="text-align: left;" data-quarto-table-cell-role="th">HWR normal</th>
-<th style="text-align: left;" data-quarto-table-cell-role="th">HWR high</th>
+<th style="text-align: left;" data-quarto-table-cell-role="th">fiber &lt; 30g</th>
+<th style="text-align: left;" data-quarto-table-cell-role="th">fiber &gt;= 30g</th>
 </tr>
 </thead>
 <tbody>
@@ -3495,8 +3508,8 @@ border: 0;
 <td style="text-align: left;">49</td>
 <td style="text-align: left;">55</td>
 <td style="text-align: left;">32</td>
-<td style="text-align: left;">70</td>
-<td style="text-align: left;">16</td>
+<td style="text-align: left;">72</td>
+<td style="text-align: left;">15</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">age</td>
@@ -3506,8 +3519,8 @@ border: 0;
 <td style="text-align: left;">49</td>
 <td style="text-align: left;">40</td>
 <td style="text-align: left;">50</td>
-<td style="text-align: left;">40</td>
-<td style="text-align: left;">60</td>
+<td style="text-align: left;">41</td>
+<td style="text-align: left;">51</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">gender_male</td>
@@ -3517,8 +3530,8 @@ border: 0;
 <td style="text-align: left;">0%</td>
 <td style="text-align: left;">38%</td>
 <td style="text-align: left;">53%</td>
-<td style="text-align: left;">39%</td>
-<td style="text-align: left;">69%</td>
+<td style="text-align: left;">42%</td>
+<td style="text-align: left;">53%</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">BMI</td>
@@ -3528,19 +3541,19 @@ border: 0;
 <td style="text-align: left;">22.7</td>
 <td style="text-align: left;">22.2</td>
 <td style="text-align: left;">27.1</td>
-<td style="text-align: left;">23.3</td>
-<td style="text-align: left;">25.4</td>
+<td style="text-align: left;">24.0</td>
+<td style="text-align: left;">22.7</td>
 </tr>
 <tr class="odd">
-<td style="text-align: left;">hipWaistRatio</td>
-<td style="text-align: left;">0.79</td>
-<td style="text-align: left;">0.84</td>
-<td style="text-align: left;">0.87</td>
-<td style="text-align: left;">0.78</td>
-<td style="text-align: left;">0.79</td>
-<td style="text-align: left;">0.84</td>
-<td style="text-align: left;">0.79</td>
-<td style="text-align: left;">0.94</td>
+<td style="text-align: left;">dailyConsumption_fiber</td>
+<td style="text-align: left;">19.9</td>
+<td style="text-align: left;">25.8</td>
+<td style="text-align: left;">24.5</td>
+<td style="text-align: left;">20.5</td>
+<td style="text-align: left;">22.3</td>
+<td style="text-align: left;">24.1</td>
+<td style="text-align: left;">20.9</td>
+<td style="text-align: left;">34.9</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">bloodPressure_avgSys</td>
@@ -3550,8 +3563,8 @@ border: 0;
 <td style="text-align: left;">116.6</td>
 <td style="text-align: left;">123.2</td>
 <td style="text-align: left;">125.6</td>
-<td style="text-align: left;">123.2</td>
-<td style="text-align: left;">129.9</td>
+<td style="text-align: left;">123.5</td>
+<td style="text-align: left;">127.0</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">bloodPressure_avgDia</td>
@@ -3561,8 +3574,8 @@ border: 0;
 <td style="text-align: left;">76.5</td>
 <td style="text-align: left;">78.5</td>
 <td style="text-align: left;">79.8</td>
-<td style="text-align: left;">78.0</td>
-<td style="text-align: left;">82.1</td>
+<td style="text-align: left;">79.5</td>
+<td style="text-align: left;">78.2</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">fructosamine</td>
@@ -3572,8 +3585,8 @@ border: 0;
 <td style="text-align: left;">243.5</td>
 <td style="text-align: left;">246.0</td>
 <td style="text-align: left;">236.5</td>
-<td style="text-align: left;">242.2</td>
-<td style="text-align: left;">236.0</td>
+<td style="text-align: left;">240.8</td>
+<td style="text-align: left;">229.0</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">glucose</td>
@@ -3583,8 +3596,8 @@ border: 0;
 <td style="text-align: left;">85.5</td>
 <td style="text-align: left;">86.0</td>
 <td style="text-align: left;">87.8</td>
-<td style="text-align: left;">86.8</td>
-<td style="text-align: left;">87.5</td>
+<td style="text-align: left;">86.2</td>
+<td style="text-align: left;">89.5</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">insulin</td>
@@ -3594,8 +3607,8 @@ border: 0;
 <td style="text-align: left;">51.5</td>
 <td style="text-align: left;">46.5</td>
 <td style="text-align: left;">68.2</td>
+<td style="text-align: left;">56.0</td>
 <td style="text-align: left;">51.5</td>
-<td style="text-align: left;">60.5</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">il6</td>
@@ -3605,8 +3618,8 @@ border: 0;
 <td style="text-align: left;">0.59</td>
 <td style="text-align: left;">0.61</td>
 <td style="text-align: left;">0.73</td>
-<td style="text-align: left;">0.60</td>
-<td style="text-align: left;">0.83</td>
+<td style="text-align: left;">0.59</td>
+<td style="text-align: left;">0.87</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">scrp</td>
@@ -3617,7 +3630,7 @@ border: 0;
 <td style="text-align: left;">0.6</td>
 <td style="text-align: left;">1.1</td>
 <td style="text-align: left;">0.6</td>
-<td style="text-align: left;">0.9</td>
+<td style="text-align: left;">1.3</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">tnfr2</td>
@@ -3627,8 +3640,8 @@ border: 0;
 <td style="text-align: left;">2100.0</td>
 <td style="text-align: left;">2146.3</td>
 <td style="text-align: left;">2357.5</td>
-<td style="text-align: left;">2144.9</td>
-<td style="text-align: left;">2306.3</td>
+<td style="text-align: left;">2165.1</td>
+<td style="text-align: left;">2256.6</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">rage</td>
@@ -3638,8 +3651,8 @@ border: 0;
 <td style="text-align: left;">1610.2</td>
 <td style="text-align: left;">1464.8</td>
 <td style="text-align: left;">1383.4</td>
-<td style="text-align: left;">1518.1</td>
-<td style="text-align: left;">1208.8</td>
+<td style="text-align: left;">1460.8</td>
+<td style="text-align: left;">1463.9</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">lbp</td>
@@ -3649,8 +3662,8 @@ border: 0;
 <td style="text-align: left;">8545.5</td>
 <td style="text-align: left;">8019.1</td>
 <td style="text-align: left;">9789.5</td>
-<td style="text-align: left;">8364.1</td>
-<td style="text-align: left;">9261.0</td>
+<td style="text-align: left;">8597.2</td>
+<td style="text-align: left;">9109.6</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">fabp2</td>
@@ -3660,8 +3673,8 @@ border: 0;
 <td style="text-align: left;">1847.0</td>
 <td style="text-align: left;">1857.5</td>
 <td style="text-align: left;">1886.6</td>
-<td style="text-align: left;">1852.3</td>
-<td style="text-align: left;">1908.2</td>
+<td style="text-align: left;">1831.8</td>
+<td style="text-align: left;">2480.2</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">zonulin</td>
@@ -3671,8 +3684,8 @@ border: 0;
 <td style="text-align: left;">25.6</td>
 <td style="text-align: left;">25.1</td>
 <td style="text-align: left;">27.2</td>
-<td style="text-align: left;">25.2</td>
-<td style="text-align: left;">27.5</td>
+<td style="text-align: left;">25.4</td>
+<td style="text-align: left;">25.1</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">blood_aceticAcid</td>
@@ -3682,8 +3695,8 @@ border: 0;
 <td style="text-align: left;">2674.8</td>
 <td style="text-align: left;">2707.5</td>
 <td style="text-align: left;">2358.2</td>
-<td style="text-align: left;">2652.4</td>
-<td style="text-align: left;">2493.3</td>
+<td style="text-align: left;">2717.8</td>
+<td style="text-align: left;">2152.9</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">blood_propionicAcid</td>
@@ -3693,8 +3706,8 @@ border: 0;
 <td style="text-align: left;">164.8</td>
 <td style="text-align: left;">161.9</td>
 <td style="text-align: left;">185.4</td>
-<td style="text-align: left;">182.1</td>
-<td style="text-align: left;">160.7</td>
+<td style="text-align: left;">183.8</td>
+<td style="text-align: left;">159.5</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">blood_butyricAcid</td>
@@ -3704,8 +3717,8 @@ border: 0;
 <td style="text-align: left;">96.9</td>
 <td style="text-align: left;">99.5</td>
 <td style="text-align: left;">95.7</td>
-<td style="text-align: left;">97.3</td>
-<td style="text-align: left;">102.1</td>
+<td style="text-align: left;">99.4</td>
+<td style="text-align: left;">97.8</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">blood_valericAcid</td>
@@ -3715,8 +3728,8 @@ border: 0;
 <td style="text-align: left;">8.1</td>
 <td style="text-align: left;">8.0</td>
 <td style="text-align: left;">8.5</td>
-<td style="text-align: left;">8.2</td>
-<td style="text-align: left;">8.1</td>
+<td style="text-align: left;">8.3</td>
+<td style="text-align: left;">6.9</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">blood_hexanoicAcid</td>
@@ -3726,8 +3739,8 @@ border: 0;
 <td style="text-align: left;">45.6</td>
 <td style="text-align: left;">44.8</td>
 <td style="text-align: left;">42.0</td>
-<td style="text-align: left;">44.7</td>
-<td style="text-align: left;">42.4</td>
+<td style="text-align: left;">44.8</td>
+<td style="text-align: left;">40.7</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">blood_isobutyricAcid</td>
@@ -3737,8 +3750,8 @@ border: 0;
 <td style="text-align: left;">89.2</td>
 <td style="text-align: left;">97.5</td>
 <td style="text-align: left;">94.3</td>
-<td style="text-align: left;">93.5</td>
-<td style="text-align: left;">98.0</td>
+<td style="text-align: left;">94.3</td>
+<td style="text-align: left;">97.8</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">blood_isovalericAcid</td>
@@ -3748,8 +3761,8 @@ border: 0;
 <td style="text-align: left;">53.6</td>
 <td style="text-align: left;">53.6</td>
 <td style="text-align: left;">60.4</td>
-<td style="text-align: left;">56.8</td>
-<td style="text-align: left;">52.4</td>
+<td style="text-align: left;">55.7</td>
+<td style="text-align: left;">56.6</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">blood_methylbutyricAcid</td>
@@ -3759,8 +3772,96 @@ border: 0;
 <td style="text-align: left;">64.7</td>
 <td style="text-align: left;">66.3</td>
 <td style="text-align: left;">69.6</td>
-<td style="text-align: left;">67.6</td>
-<td style="text-align: left;">67.5</td>
+<td style="text-align: left;">67.9</td>
+<td style="text-align: left;">64.1</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">stool_aceticAcid</td>
+<td style="text-align: left;">3316.3</td>
+<td style="text-align: left;">3268.8</td>
+<td style="text-align: left;">3665.8</td>
+<td style="text-align: left;">3109.0</td>
+<td style="text-align: left;">3286.4</td>
+<td style="text-align: left;">3298.3</td>
+<td style="text-align: left;">3231.3</td>
+<td style="text-align: left;">3526.1</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">stool_propionicAcid</td>
+<td style="text-align: left;">1264.8</td>
+<td style="text-align: left;">909.7</td>
+<td style="text-align: left;">1248.3</td>
+<td style="text-align: left;">929.0</td>
+<td style="text-align: left;">968.5</td>
+<td style="text-align: left;">1212.5</td>
+<td style="text-align: left;">1052.4</td>
+<td style="text-align: left;">955.8</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">stool_butyricAcid</td>
+<td style="text-align: left;">1174.3</td>
+<td style="text-align: left;">1059.5</td>
+<td style="text-align: left;">1368.2</td>
+<td style="text-align: left;">1024.5</td>
+<td style="text-align: left;">1148.9</td>
+<td style="text-align: left;">1105.7</td>
+<td style="text-align: left;">1105.7</td>
+<td style="text-align: left;">1464.3</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">stool_valericAcid</td>
+<td style="text-align: left;">191.4</td>
+<td style="text-align: left;">184.3</td>
+<td style="text-align: left;">186.8</td>
+<td style="text-align: left;">179.6</td>
+<td style="text-align: left;">175.5</td>
+<td style="text-align: left;">217.2</td>
+<td style="text-align: left;">182.2</td>
+<td style="text-align: left;">190.4</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">stool_hexanoicAcid</td>
+<td style="text-align: left;">48.6</td>
+<td style="text-align: left;">98.2</td>
+<td style="text-align: left;">47.8</td>
+<td style="text-align: left;">105.8</td>
+<td style="text-align: left;">97.0</td>
+<td style="text-align: left;">50.4</td>
+<td style="text-align: left;">89.1</td>
+<td style="text-align: left;">105.8</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">stool_isobutyricAcid</td>
+<td style="text-align: left;">127.5</td>
+<td style="text-align: left;">115.9</td>
+<td style="text-align: left;">134.7</td>
+<td style="text-align: left;">118.1</td>
+<td style="text-align: left;">118.1</td>
+<td style="text-align: left;">123.5</td>
+<td style="text-align: left;">127.5</td>
+<td style="text-align: left;">95.3</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">stool_isovalericAcid</td>
+<td style="text-align: left;">119.4</td>
+<td style="text-align: left;">120.1</td>
+<td style="text-align: left;">127.1</td>
+<td style="text-align: left;">116.9</td>
+<td style="text-align: left;">119.2</td>
+<td style="text-align: left;">121.6</td>
+<td style="text-align: left;">125.4</td>
+<td style="text-align: left;">90.0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">stool_methylbutyricAcid</td>
+<td style="text-align: left;">92.9</td>
+<td style="text-align: left;">84.6</td>
+<td style="text-align: left;">91.6</td>
+<td style="text-align: left;">83.3</td>
+<td style="text-align: left;">83.3</td>
+<td style="text-align: left;">88.5</td>
+<td style="text-align: left;">92.9</td>
+<td style="text-align: left;">68.1</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">richness_hill</td>
@@ -3770,8 +3871,8 @@ border: 0;
 <td style="text-align: left;">47.3</td>
 <td style="text-align: left;">48.1</td>
 <td style="text-align: left;">44.2</td>
-<td style="text-align: left;">47.2</td>
-<td style="text-align: left;">40.9</td>
+<td style="text-align: left;">46.3</td>
+<td style="text-align: left;">46.8</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">richness_observed</td>
@@ -3782,7 +3883,7 @@ border: 0;
 <td style="text-align: left;">178</td>
 <td style="text-align: left;">167</td>
 <td style="text-align: left;">178</td>
-<td style="text-align: left;">151</td>
+<td style="text-align: left;">164</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">evenness_pielou</td>
@@ -3793,7 +3894,7 @@ border: 0;
 <td style="text-align: left;">0.74</td>
 <td style="text-align: left;">0.74</td>
 <td style="text-align: left;">0.74</td>
-<td style="text-align: left;">0.73</td>
+<td style="text-align: left;">0.74</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">evenness_simpson</td>
@@ -3804,7 +3905,7 @@ border: 0;
 <td style="text-align: left;">0.15</td>
 <td style="text-align: left;">0.15</td>
 <td style="text-align: left;">0.15</td>
-<td style="text-align: left;">0.15</td>
+<td style="text-align: left;">0.16</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">diversity_shannon</td>
@@ -3814,8 +3915,8 @@ border: 0;
 <td style="text-align: left;">3.85</td>
 <td style="text-align: left;">3.86</td>
 <td style="text-align: left;">3.78</td>
-<td style="text-align: left;">3.85</td>
-<td style="text-align: left;">3.71</td>
+<td style="text-align: left;">3.83</td>
+<td style="text-align: left;">3.84</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">diversity_invSimpson</td>
@@ -3825,8 +3926,8 @@ border: 0;
 <td style="text-align: left;">26.1</td>
 <td style="text-align: left;">28.1</td>
 <td style="text-align: left;">25.0</td>
-<td style="text-align: left;">27.5</td>
-<td style="text-align: left;">22.8</td>
+<td style="text-align: left;">27.2</td>
+<td style="text-align: left;">25.3</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">dominance_dbp</td>
@@ -3837,7 +3938,7 @@ border: 0;
 <td style="text-align: left;">0.11</td>
 <td style="text-align: left;">0.12</td>
 <td style="text-align: left;">0.11</td>
-<td style="text-align: left;">0.12</td>
+<td style="text-align: left;">0.11</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">dominance_coreAbundance</td>
@@ -3870,7 +3971,7 @@ border: 0;
 <td style="text-align: left;">0.56</td>
 <td style="text-align: left;">0.57</td>
 <td style="text-align: left;">0.56</td>
-<td style="text-align: left;">0.57</td>
+<td style="text-align: left;">0.55</td>
 </tr>
 </tbody>
 </table>

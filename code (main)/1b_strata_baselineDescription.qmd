@@ -79,11 +79,9 @@ dat <- dat %>%
          bmi_cat = case_when(bmi_t0 < 25 ~ paste0("[", floor(min(bmi_t0)), ", 25)"),
                              TRUE        ~ paste0("[25, ", ceiling(max(bmi_t0)), "]")),
          bmi_cat = factor(bmi_cat),
-         hwr_cat = case_when(is.na(hipWaistRatio_t0)                     ~ NA_character_,
-                             (gender == "M") & (hipWaistRatio_t0 >= .9)  ~ "high",
-                             (gender == "W") & (hipWaistRatio_t0 >= .85) ~ "high",
-                             TRUE                                        ~ "normal"),
-         hwr_cat = factor(hwr_cat, levels = c("normal", "high")))
+         dailyFiber_cat  = case_when(dailyConsumption_fiber >= 30 ~ ">= 30g",
+                                     TRUE                         ~ "< 30g"),
+         dailyFiber_cat  = factor(dailyFiber_cat))
 ```
 
 Limit data to baseline measurements (T1 and T3) and average over these baseline timepoints per person
@@ -95,8 +93,7 @@ dat <- dat %>%
   summarize(age                      = first(age),
             gender                   = first(gender),
             bmi_t0                   = first(bmi_t0),
-            hwr_cat                  = first(hwr_cat),
-            hipWaistRatio_t0         = first(hipWaistRatio_t0),
+            dailyConsumption_fiber   = first(dailyConsumption_fiber),
             bloodPressure_avgSys     = mean(bloodPressure_avgSys, na.rm = TRUE),
             bloodPressure_avgDia     = mean(bloodPressure_avgDia, na.rm = TRUE),
             fructosamine             = mean(fructosamine, na.rm = TRUE),
@@ -117,6 +114,14 @@ dat <- dat %>%
             blood_isobutyricAcid     = mean(blood_isobutyricAcid, na.rm = TRUE),
             blood_isovalericAcid     = mean(blood_isovalericAcid, na.rm = TRUE),
             blood_methylbutyricAcid  = mean(blood_methylbutyricAcid, na.rm = TRUE),
+            stool_aceticAcid         = mean(stool_aceticAcid, na.rm = TRUE),
+            stool_propionicAcid      = mean(stool_propionicAcid, na.rm = TRUE),
+            stool_butyricAcid        = mean(stool_butyricAcid, na.rm = TRUE),
+            stool_valericAcid        = mean(stool_valericAcid, na.rm = TRUE),
+            stool_hexanoicAcid       = mean(stool_hexanoicAcid, na.rm = TRUE),
+            stool_isobutyricAcid     = mean(stool_isobutyricAcid, na.rm = TRUE),
+            stool_isovalericAcid     = mean(stool_isovalericAcid, na.rm = TRUE),
+            stool_methylbutyricAcid  = mean(stool_methylbutyricAcid, na.rm = TRUE),
             richness_hill            = mean(richness_hill, na.rm = TRUE),
             richness_observed        = mean(richness_observed, na.rm = TRUE),
             evenness_pielou          = mean(evenness_pielou, na.rm = TRUE),
@@ -143,7 +148,7 @@ create_subgroupDescription <- function(dat_subgroup) {
              age                      = median(dat_subgroup$age) %>% round(),
              gender_male              = paste0(round(100 * prop.table(table(dat_subgroup$gender))["M"]), "%"),
              BMI                      = median(dat_subgroup$bmi_t0)                         %>% round(1),
-             hipWaistRatio            = median(dat_subgroup$hipWaistRatio_t0, na.rm = TRUE) %>% round(2),
+             dailyConsumption_fiber   = median(dat_subgroup$dailyConsumption_fiber)         %>% round(1),
              bloodPressure_avgSys     = median(dat_subgroup$bloodPressure_avgSys, na.rm = TRUE) %>% round(1),
              bloodPressure_avgDia     = median(dat_subgroup$bloodPressure_avgDia, na.rm = TRUE) %>% round(1),
              fructosamine             = median(dat_subgroup$fructosamine)                   %>% round(1),
@@ -164,6 +169,14 @@ create_subgroupDescription <- function(dat_subgroup) {
              blood_isobutyricAcid     = median(dat_subgroup$blood_isobutyricAcid)           %>% round(1),
              blood_isovalericAcid     = median(dat_subgroup$blood_isovalericAcid)           %>% round(1),
              blood_methylbutyricAcid  = median(dat_subgroup$blood_methylbutyricAcid)        %>% round(1),
+             stool_aceticAcid         = median(dat_subgroup$stool_aceticAcid)               %>% round(1),
+             stool_propionicAcid      = median(dat_subgroup$stool_propionicAcid)            %>% round(1),
+             stool_butyricAcid        = median(dat_subgroup$stool_butyricAcid)              %>% round(1),
+             stool_valericAcid        = median(dat_subgroup$stool_valericAcid)              %>% round(1),
+             stool_hexanoicAcid       = median(dat_subgroup$stool_hexanoicAcid)             %>% round(1),
+             stool_isobutyricAcid     = median(dat_subgroup$stool_isobutyricAcid)           %>% round(1),
+             stool_isovalericAcid     = median(dat_subgroup$stool_isovalericAcid)           %>% round(1),
+             stool_methylbutyricAcid  = median(dat_subgroup$stool_methylbutyricAcid)        %>% round(1),
              richness_hill            = median(dat_subgroup$richness_hill)                  %>% round(1),
              richness_observed        = median(dat_subgroup$richness_observed)              %>% round(),
              evenness_pielou          = median(dat_subgroup$evenness_pielou)                %>% round(2),
@@ -186,8 +199,8 @@ dat_subgroup_list <- list("age < 50"      = dat %>% filter(age < 50),
                           "gender female" = dat %>% filter(gender == "W"),
                           "BMI < 25"      = dat %>% filter(bmi_t0 < 25),
                           "BMI >= 25"     = dat %>% filter(bmi_t0 >= 25),
-                          "HWR normal"    = dat %>% filter(hwr_cat == "normal"),
-                          "HWR high"      = dat %>% filter(hwr_cat == "high"))
+                          "fiber < 30g"   = dat %>% filter(dailyConsumption_fiber < 30),
+                          "fiber >= 30g"  = dat %>% filter(dailyConsumption_fiber >= 30))
 
 dat_results_list <- lapply(dat_subgroup_list, create_subgroupDescription)
 dat_results      <- dat_results_list %>% dplyr::bind_rows() %>% 
@@ -201,5 +214,5 @@ dat_results %>%
   kable() %>% 
   kable_styling()
 
-# write.csv(dat_results, file = "1b_strata_baselineDescriptionTable.csv", row.names = TRUE)
+write.csv(dat_results, file = "1b_strata_baselineDescriptionTable.csv", row.names = TRUE)
 ```
