@@ -72,7 +72,10 @@ dat <- dat %>%
          age_cat = factor(age_cat),
          bmi_cat = case_when(bmi_t0 < 25 ~ paste0("[", floor(min(bmi_t0)), ", 25)"),
                              TRUE        ~ paste0("[25, ", ceiling(max(bmi_t0)), "]")),
-         bmi_cat = factor(bmi_cat))
+         bmi_cat = factor(bmi_cat),
+         dailyFiber_cat  = case_when(dailyConsumption_fiber >= 30 ~ ">= 30g",
+                                     TRUE                         ~ "< 30g"),
+         dailyFiber_cat  = factor(dailyFiber_cat))
 ```
 
 # How good was the taste of the sauerkraut? (SA4)
@@ -651,6 +654,18 @@ gg_negFresh_BMI <- dat %>%
   theme(axis.title         = element_blank(),
         axis.text.y        = element_blank(),
         panel.grid.minor   = element_blank(),
+        panel.grid.major.x = element_blank(),
+        legend.position    = "none")
+gg_negFresh_fib <- dat %>% 
+  filter(!is.na(byeffects_fresh)) %>% 
+  ggplot(aes(x = dailyFiber_cat, fill = byeffects_fresh)) +
+  geom_bar(position = position_fill(reverse = TRUE)) +
+  scale_fill_manual("adverse reactions\nfresh sauerkraut", values = colVector_negEffects) +
+  guides(fill = guide_legend(reverse = TRUE)) +
+  theme_minimal(base_size = base_size) +
+  theme(axis.title         = element_blank(),
+        axis.text.y        = element_blank(),
+        panel.grid.minor   = element_blank(),
         panel.grid.major.x = element_blank())
 
 # 2) negative byeffects pasteurized
@@ -706,6 +721,21 @@ gg_negPast_BMI <- dat %>%
                                  levels = levels(byeffects_past),
                                  labels = c(levels(byeffects_past)[1:(length(levels(byeffects_past)) - 1)], "all of the below"))) %>%
   ggplot(aes(x = bmi_cat, fill = byeffects_past)) +
+  geom_bar(position = position_fill(reverse = TRUE)) +
+  scale_fill_manual("adverse reactions\npasteurized sauerkraut", values = colVector_negEffects) +
+  guides(fill = guide_legend(reverse = TRUE)) +
+  theme_minimal(base_size = base_size) +
+  theme(axis.title         = element_blank(),
+        axis.text.y        = element_blank(),
+        panel.grid.minor   = element_blank(),
+        panel.grid.major.x = element_blank(),
+        legend.position    = "none")
+gg_negPast_fib <- dat %>% 
+  filter(!is.na(byeffects_past)) %>% 
+  mutate(byeffects_past = factor(byeffects_past,
+                                 levels = levels(byeffects_past),
+                                 labels = c(levels(byeffects_past)[1:(length(levels(byeffects_past)) - 1)], "all of the below"))) %>%
+  ggplot(aes(x = dailyFiber_cat, fill = byeffects_past)) +
   geom_bar(position = position_fill(reverse = TRUE)) +
   scale_fill_manual("adverse reactions\npasteurized sauerkraut", values = colVector_negEffects) +
   guides(fill = guide_legend(reverse = TRUE)) +
@@ -775,6 +805,21 @@ gg_posFresh_BMI <- dat %>%
   theme(axis.title         = element_blank(),
         axis.text.y        = element_blank(),
         panel.grid.minor   = element_blank(),
+        panel.grid.major.x = element_blank(),
+        legend.position    = "none")
+gg_posFresh_fib <- dat %>% 
+  filter(!is.na(posEffects_fresh)) %>% 
+  mutate(posEffects_fresh = factor(posEffects_fresh,
+                                   levels = levels(posEffects_fresh),
+                                   labels = c(levels(posEffects_fresh)[1:(length(levels(posEffects_fresh)) - 1)], "all of the below"))) %>%
+  ggplot(aes(x = dailyFiber_cat, fill = posEffects_fresh)) +
+  geom_bar(position = position_fill(reverse = TRUE)) +
+  scale_fill_manual("positive effects\nfresh sauerkraut", values = colVector_posEffects) +
+  guides(fill = guide_legend(reverse = TRUE)) +
+  theme_minimal(base_size = base_size) +
+  theme(axis.title         = element_blank(),
+        axis.text.y        = element_blank(),
+        panel.grid.minor   = element_blank(),
         panel.grid.major.x = element_blank())
 
 # 4) positive effects pasteurized
@@ -830,6 +875,21 @@ gg_posPast_BMI <- dat %>%
                                   levels = levels(posEffects_past),
                                   labels = c(levels(posEffects_past)[1:(length(levels(posEffects_past)) - 1)], "all of the below"))) %>%
   ggplot(aes(x = bmi_cat, fill = posEffects_past)) +
+  geom_bar(position = position_fill(reverse = TRUE)) +
+  scale_fill_manual("positive effects\npasteurized sauerkraut", values = colVector_posEffects) +
+  guides(fill = guide_legend(reverse = TRUE)) +
+  theme_minimal(base_size = base_size) +
+  theme(axis.title         = element_blank(),
+        axis.text.y        = element_blank(),
+        panel.grid.minor   = element_blank(),
+        panel.grid.major.x = element_blank(),
+        legend.position    = "none")
+gg_posPast_fib <- dat %>% 
+  filter(!is.na(posEffects_past)) %>% 
+  mutate(posEffects_past = factor(posEffects_past,
+                                  levels = levels(posEffects_past),
+                                  labels = c(levels(posEffects_past)[1:(length(levels(posEffects_past)) - 1)], "all of the below"))) %>%
+  ggplot(aes(x = dailyFiber_cat, fill = posEffects_past)) +
   geom_bar(position = position_fill(reverse = TRUE)) +
   scale_fill_manual("positive effects\npasteurized sauerkraut", values = colVector_posEffects) +
   guides(fill = guide_legend(reverse = TRUE)) +
@@ -896,6 +956,22 @@ gg_easyFresh_BMI <- dat %>%
                                     easyDiet_fresh >= 1 ~ "very hard"),
          easyDiet_fresh = factor(easyDiet_fresh, levels = c("very easy", "so so", "very hard"))) %>% 
   ggplot(aes(x = bmi_cat, fill = easyDiet_fresh)) +
+  geom_bar(position = position_fill(reverse = TRUE)) +
+  scale_fill_manual("diet was easy to follow\nfresh sauerkraut", values = colVector_easy) +
+  guides(fill = guide_legend(reverse = TRUE)) +
+  theme_minimal(base_size = base_size) +
+  theme(axis.title         = element_blank(),
+        axis.text.y        = element_blank(),
+        panel.grid.minor   = element_blank(),
+        panel.grid.major.x = element_blank(),
+        legend.position    = "none")
+gg_easyFresh_fib <- dat %>% 
+  filter(!is.na(easyDiet_fresh)) %>% 
+  mutate(easyDiet_fresh = case_when(easyDiet_fresh >= 8 ~ "very easy",
+                                    easyDiet_fresh >= 4 ~ "so so",
+                                    easyDiet_fresh >= 1 ~ "very hard"),
+         easyDiet_fresh = factor(easyDiet_fresh, levels = c("very easy", "so so", "very hard"))) %>% 
+  ggplot(aes(x = dailyFiber_cat, fill = easyDiet_fresh)) +
   geom_bar(position = position_fill(reverse = TRUE)) +
   scale_fill_manual("diet was easy to follow\nfresh sauerkraut", values = colVector_easy) +
   guides(fill = guide_legend(reverse = TRUE)) +
@@ -972,29 +1048,38 @@ gg_easyPast_BMI <- dat %>%
   theme(axis.title.y       = element_blank(),
         axis.text.y        = element_blank(),
         panel.grid.minor   = element_blank(),
+        panel.grid.major.x = element_blank(),
+        legend.position    = "none")
+gg_easyPast_fib <- dat %>% 
+  filter(!is.na(easyDiet_past)) %>% 
+  mutate(easyDiet_past = case_when(easyDiet_past >= 8 ~ "very easy",
+                                   easyDiet_past >= 4 ~ "so so",
+                                   easyDiet_past >= 1 ~ "very hard"),
+         easyDiet_past = factor(easyDiet_past, levels = c("very easy", "so so", "very hard"))) %>% 
+  ggplot(aes(x = dailyFiber_cat, fill = easyDiet_past)) +
+  geom_bar(position = position_fill(reverse = TRUE)) +
+  xlab("fiber") +
+  scale_fill_manual("diet was easy to follow\npasteurized sauerkraut", values = colVector_easy) +
+  guides(fill = guide_legend(reverse = TRUE)) +
+  theme_minimal(base_size = base_size) +
+  theme(axis.title.y       = element_blank(),
+        axis.text.y        = element_blank(),
+        panel.grid.minor   = element_blank(),
         panel.grid.major.x = element_blank())
 ```
 
 ```{r}
 #| column: page
-#| fig-width: 12
+#| fig-width: 14
 #| fig-height: 20
 
 # joint plot
-layout <- "
-ABCD
-EFGH
-IJKL
-MNOP
-QRST
-UVWX
-"
-gg_negFresh + gg_negFresh_sex + gg_negFresh_age + gg_negFresh_BMI +
-  gg_negPast + gg_negPast_sex + gg_negPast_age + gg_negPast_BMI +
-  gg_posFresh + gg_posFresh_sex + gg_posFresh_age + gg_posFresh_BMI +
-  gg_posPast + gg_posPast_sex + gg_posPast_age + gg_posPast_BMI +
-  gg_easyFresh + gg_easyFresh_sex + gg_easyFresh_age + gg_easyFresh_BMI +
-  gg_easyPast + gg_easyPast_sex + gg_easyPast_age + gg_easyPast_BMI +
-  patchwork::plot_layout(design = layout)
-# ggsave("FigureS2_opinionQuestionnaire.png", width = 12, height = 20)
+gg_negFresh + gg_negFresh_sex + gg_negFresh_age + gg_negFresh_BMI + gg_negFresh_fib +
+  gg_negPast + gg_negPast_sex + gg_negPast_age + gg_negPast_BMI + gg_negPast_fib +
+  gg_posFresh + gg_posFresh_sex + gg_posFresh_age + gg_posFresh_BMI + gg_posFresh_fib +
+  gg_posPast + gg_posPast_sex + gg_posPast_age + gg_posPast_BMI + gg_posPast_fib +
+  gg_easyFresh + gg_easyFresh_sex + gg_easyFresh_age + gg_easyFresh_BMI + gg_easyFresh_fib +
+  gg_easyPast + gg_easyPast_sex + gg_easyPast_age + gg_easyPast_BMI + gg_easyPast_fib +
+  patchwork::plot_layout(ncol = 5, byrow = TRUE)
+# ggsave("FigureS2_opinionQuestionnaire.png", width = 14, height = 20)
 ```
