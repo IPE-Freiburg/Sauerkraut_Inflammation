@@ -368,6 +368,75 @@ compare_models <- function(y) {
 ```
 
 
+# Test for carry-over effects
+
+Perform the test for the presence of a potential carry-over effect following
+Wellek & Blettner (2012, Box 1).  
+Only perform it regarding fructosamine, IL-6 and FABP-2 as three central parameters.
+
+```{r}
+#| message: false
+
+### test for fructosamine
+# create data vectors
+dat_test <- dat_model %>% 
+  arrange(participant_id, timepoint) %>% 
+  group_by(participant_id, phase) %>% 
+  summarize(group                  = first(group),
+            interventionEffect_raw = fructosamine[2] - fructosamine[1]) %>% 
+  ungroup() %>% 
+  group_by(participant_id) %>% 
+  summarize(group = first(group),
+            sum_rawInterventionEffects = sum(interventionEffect_raw))
+groupA_vector <- dat_test %>% filter(group == "Fresh first") %>% pull(sum_rawInterventionEffects)
+groupB_vector <- dat_test %>% filter(group == "Pasteurized first") %>% pull(sum_rawInterventionEffects)
+
+# compare the vectors using an "ordinary" unpaired t-test
+test_result_fr <- t.test(x = groupA_vector, y = groupB_vector)
+
+
+### test for IL-6
+# create data vectors
+dat_test <- dat_model %>% 
+  arrange(participant_id, timepoint) %>% 
+  group_by(participant_id, phase) %>% 
+  summarize(group                  = first(group),
+            interventionEffect_raw = il6[2] - il6[1]) %>% 
+  ungroup() %>% 
+  group_by(participant_id) %>% 
+  summarize(group = first(group),
+            sum_rawInterventionEffects = sum(interventionEffect_raw))
+groupA_vector <- dat_test %>% filter(group == "Fresh first") %>% pull(sum_rawInterventionEffects)
+groupB_vector <- dat_test %>% filter(group == "Pasteurized first") %>% pull(sum_rawInterventionEffects)
+
+# compare the vectors using an "ordinary" unpaired t-test
+test_result_il <- t.test(x = groupA_vector, y = groupB_vector)
+
+
+### test for FABP-2
+# create data vectors
+dat_test <- dat_model %>% 
+  arrange(participant_id, timepoint) %>% 
+  group_by(participant_id, phase) %>% 
+  summarize(group                  = first(group),
+            interventionEffect_raw = fabp2[2] - fabp2[1]) %>% 
+  ungroup() %>% 
+  group_by(participant_id) %>% 
+  summarize(group = first(group),
+            sum_rawInterventionEffects = sum(interventionEffect_raw))
+groupA_vector <- dat_test %>% filter(group == "Fresh first") %>% pull(sum_rawInterventionEffects)
+groupB_vector <- dat_test %>% filter(group == "Pasteurized first") %>% pull(sum_rawInterventionEffects)
+
+# compare the vectors using an "ordinary" unpaired t-test
+test_result_fa <- t.test(x = groupA_vector, y = groupB_vector)
+```
+
+p-value fructosamine: `r test_result_fr$p.value %>% round(4)`  
+p-value IL-6: `r test_result_il$p.value %>% round(4)`  
+p-value FABP-2: `r test_result_fa$p.value %>% round(4)`
+
+
+
 # Metabolic - Glucose
 
 ## Description

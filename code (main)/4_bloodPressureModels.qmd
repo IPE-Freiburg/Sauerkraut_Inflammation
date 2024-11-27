@@ -351,6 +351,36 @@ compare_models <- function(y) {
 ```
 
 
+# Test for carry-over effect
+
+Perform the test for the presence of a potential carry-over effect following
+Wellek & Blettner (2012, Box 1).  
+Only perform it regarding the systolic blood pressure as one central parameter,
+since we have too many parameters in this study to test.
+
+```{r}
+#| message: false
+
+# create data vectors
+dat_test_sys <- dat_model %>% 
+  arrange(participant_id, timepoint) %>% 
+  group_by(participant_id, phase) %>% 
+  summarize(group                  = first(group),
+            interventionEffect_raw = bloodPressure_avgSys[2] - bloodPressure_avgSys[1]) %>% 
+  ungroup() %>% 
+  group_by(participant_id) %>% 
+  summarize(group = first(group),
+            sum_rawInterventionEffects = sum(interventionEffect_raw))
+groupA_vector_sys <- dat_test_sys %>% filter(group == "Fresh first") %>% pull(sum_rawInterventionEffects)
+groupB_vector_sys <- dat_test_sys %>% filter(group == "Pasteurized first") %>% pull(sum_rawInterventionEffects)
+
+# compare the vectors using an "ordinary" unpaired t-test
+test_result_sys <- t.test(x = groupA_vector_sys, y = groupB_vector_sys)
+```
+
+p-value: `r test_result_sys$p.value %>% round(4)`
+
+
 # Systolic blood pressure
 
 ## Description
