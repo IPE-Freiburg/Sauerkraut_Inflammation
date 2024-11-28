@@ -2840,8 +2840,10 @@ results_dat_fibInt %>%
 
 ```{r}
 #| column: page
-#| fig-width: 12
+#| fig-width: 14.5
 #| fig-height: 18
+
+fig_baseSize <- 16
 
 layout <- "
 AB
@@ -2850,18 +2852,18 @@ EF
 GH
 IJ
 "
-gg_gaussian + theme(axis.text.x = element_blank()) +
-  gg_exp + theme(axis.text.x = element_blank()) +
-  gg_gaussian_sexInt + ggtitle("sex-specific intervention effects") + theme(strip.text = element_blank(), axis.text.x = element_blank()) +
-  gg_exp_sexInt + ggtitle("sex-specific intervention effects") + theme(strip.text = element_blank(), axis.text.x = element_blank()) +
-  gg_gaussian_ageInt + ggtitle("age-specific intervention effects") + theme(strip.text = element_blank(), axis.text.x = element_blank()) +
-  gg_exp_ageInt + ggtitle("age-specific intervention effects") + theme(strip.text = element_blank(), axis.text.x = element_blank()) +
-  gg_gaussian_bmiInt + ggtitle("BMI-specific intervention effects") + theme(strip.text = element_blank()) +
-  gg_exp_bmiInt + ggtitle("BMI-specific intervention effects") + theme(strip.text = element_blank()) +
-  gg_gaussian_fibInt + ggtitle("fiber-specific intervention effects") + theme(strip.text = element_blank()) +
-  gg_exp_fibInt + ggtitle("fiber-specific intervention effects") + theme(strip.text = element_blank()) +
+gg_gaussian + theme_minimal(base_size = fig_baseSize) + theme(legend.position = "none", axis.title.x = element_blank(), axis.text.x = element_blank(), panel.grid.major.x = element_blank(), panel.grid.minor.x = element_blank(), plot.title = element_text(hjust = 0.5)) +
+  gg_exp + theme_minimal(base_size = fig_baseSize) + theme(legend.position = "none", axis.title.x = element_blank(), axis.text.x = element_blank(), panel.grid.major.x = element_blank(), panel.grid.minor.x = element_blank(), plot.title = element_text(hjust = 0.5)) +
+  gg_gaussian_sexInt + theme_minimal(base_size = fig_baseSize) + ggtitle("sex-specific intervention effects") + theme(strip.text = element_blank(), legend.position = "bottom", axis.title.x = element_blank(), axis.text.x = element_blank(), panel.grid.major.x = element_blank(), panel.grid.minor.x = element_blank(), plot.title = element_text(hjust = 0.5)) +
+  gg_exp_sexInt + theme_minimal(base_size = fig_baseSize) + ggtitle("sex-specific intervention effects") + theme(strip.text = element_blank(), legend.position = "bottom", axis.title.x = element_blank(), axis.text.x = element_blank(), panel.grid.major.x = element_blank(), panel.grid.minor.x = element_blank(), plot.title = element_text(hjust = 0.5)) +
+  gg_gaussian_ageInt + theme_minimal(base_size = fig_baseSize) + ggtitle("age-specific intervention effects") + theme(strip.text = element_blank(), legend.position = "bottom", axis.title.x = element_blank(), axis.text.x = element_blank(), panel.grid.major.x = element_blank(), panel.grid.minor.x = element_blank(), plot.title = element_text(hjust = 0.5)) +
+  gg_exp_ageInt + theme_minimal(base_size = fig_baseSize) + ggtitle("age-specific intervention effects") + theme(strip.text = element_blank(), legend.position = "bottom", axis.title.x = element_blank(), axis.text.x = element_blank(), panel.grid.major.x = element_blank(), panel.grid.minor.x = element_blank(), plot.title = element_text(hjust = 0.5)) +
+  gg_gaussian_bmiInt + theme_minimal(base_size = fig_baseSize) + ggtitle("BMI-specific intervention effects") + theme(strip.text = element_blank(), legend.position = "bottom", axis.title.x = element_blank(), axis.text.x = element_blank(), panel.grid.major.x = element_blank(), panel.grid.minor.x = element_blank(), plot.title = element_text(hjust = 0.5)) +
+  gg_exp_bmiInt + theme_minimal(base_size = fig_baseSize) + ggtitle("BMI-specific intervention effects") + theme(strip.text = element_blank(), legend.position = "bottom", axis.title.x = element_blank(), axis.text.x = element_blank(), panel.grid.major.x = element_blank(), panel.grid.minor.x = element_blank(), plot.title = element_text(hjust = 0.5)) +
+  gg_gaussian_fibInt + theme_minimal(base_size = fig_baseSize) + ggtitle("fiber-specific intervention effects") + theme(strip.text = element_blank(), legend.position = "bottom", axis.title.x = element_blank(), axis.text.x = element_text(hjust = 1, angle = 45), panel.grid.major.x = element_blank(), panel.grid.minor.x = element_blank(), plot.title = element_text(hjust = 0.5)) +
+  gg_exp_fibInt + theme_minimal(base_size = fig_baseSize) + ggtitle("fiber-specific intervention effects") + theme(strip.text = element_blank(), legend.position = "bottom", axis.title.x = element_blank(), axis.text.x = element_text(hjust = 1, angle = 45), panel.grid.major.x = element_blank(), panel.grid.minor.x = element_blank(), plot.title = element_text(hjust = 0.5)) +
   patchwork::plot_layout(design = layout)
-# ggsave("FigureS4_modelResults_mainMarkers_full.png", width = 12, height = 15)
+# ggsave("FigureS6_modelResults_mainMarkers_full.png", width = 14.5, height = 18)
 ```
 
 
@@ -2970,15 +2972,11 @@ plot_dat_gaussian <- results_dat %>%
          # model      = factor(model, levels = levels(plot_dat_gaussian$model)),
          model_xCoord = models_xCoords[["Gaussian"]][as.character(model)]) %>% 
   dplyr::bind_rows(plot_dat_ageInt %>% filter(model_type == "Gaussian")) %>% 
-  dplyr::bind_rows(plot_dat_sexInt %>% filter(model_type == "Gaussian")) %>% 
-  dplyr::bind_rows(plot_dat_bmiInt %>% filter(model_type == "Gaussian")) %>% 
   dplyr::bind_rows(plot_dat_fibInt %>% filter(model_type == "Gaussian")) %>% 
   filter(!grepl("acid", model)) %>% 
   mutate(param_type = factor(param_type, levels = c("overall",
-                                                    "for ages 21-49", "for ages 50-69",
-                                                    "for BMIs [18, 25)", "for BMIs [25, 31]",
-                                                    "for males", "for females",
-                                                    "for fiber <30g", "for fiber >=30g")),
+                                                    "for fiber <30g", "for fiber >=30g",
+                                                    "for ages 21-49", "for ages 50-69")),
          param_type2 = factor(param_type2, levels = c("main effect", "interaction effect lower subgroup", "interaction effect higher subgroup")),
          # model     = factor(model, levels = levels(plot_dat_exp$model)),
          # model     = droplevels(model),
@@ -2993,15 +2991,11 @@ plot_dat_exp <- results_dat %>%
          param_type = "overall",
          param_type2 = "main effect") %>% 
   dplyr::bind_rows(plot_dat_ageInt %>% filter(model_type != "Gaussian")) %>% 
-  dplyr::bind_rows(plot_dat_sexInt %>% filter(model_type != "Gaussian")) %>% 
-  dplyr::bind_rows(plot_dat_bmiInt %>% filter(model_type != "Gaussian")) %>% 
   dplyr::bind_rows(plot_dat_fibInt %>% filter(model_type != "Gaussian")) %>% 
   filter(!grepl("acid", model)) %>% 
   mutate(param_type = factor(param_type, levels = c("overall",
-                                                    "for ages 21-49", "for ages 50-69",
-                                                    "for BMIs [18, 25)", "for BMIs [25, 31]",
-                                                    "for males", "for females",
-                                                    "for fiber <30g", "for fiber >=30g")),
+                                                    "for fiber < 30g", "for fiber >= 30g",
+                                                    "for ages 21-49", "for ages 50-69")),
          param_type2 = factor(param_type2, levels = c("main effect", "interaction effect lower subgroup", "interaction effect higher subgroup")),
          # model     = factor(model, levels = levels(plot_dat_exp$model)),
          # model     = droplevels(model),
@@ -3028,8 +3022,8 @@ gg_gaussian <- plot_dat_gaussian %>%
                      breaks       = c(-.8,-.4,0,.4,.8),
                      labels       = c("-0.8", "-0.4", "0", "+0.4", "+0.8"),
                      minor_breaks = c(-.6, -.2, .2, .6)) +
-  scale_color_manual("effect type", values = c("gray35", "#A09E54", "#A09E54", "#52A382", "#52A382", "#B876BC", "#B876BC")) +
-  scale_fill_manual("effect type", values = c("gray35", "#A09E54", "#A09E54", "#52A382", "#52A382", "#B876BC", "#B876BC")) +
+  scale_color_manual("effect type", values = c("gray35", "#52A382", "#52A382")) + #, "#A09E54", "#A09E54", "#B876BC", "#B876BC")) +
+  scale_fill_manual("effect type", values = c("gray35", "#52A382", "#52A382")) + #, "#A09E54", "#A09E54", "#B876BC", "#B876BC")) +
   scale_shape_manual("effect type", values = c(19, 25, 24, 25, 24, 25, 24)) +
   scale_alpha_manual(values = c(1, .3, .3), guide = "none") +
   scale_size_manual(values = c(3, 1.5, 1.5), guide = "none") +
@@ -3060,12 +3054,12 @@ gg_exp <- plot_dat_exp %>%
   ggtitle("log Normal & Gamma models") +
   scale_x_continuous(breaks = unname(models_xCoords[["non-Gaussian"]]), labels = names(models_xCoords[["non-Gaussian"]]),
                      limits = xlim_exp) +
-  scale_y_continuous("estimate, on log2 scale", trans = "log2", limits = c(.6,1.4),
-                     breaks = c(.6, .8, 1, 1.2, 1.4),
-                     labels = c("-40%", "-20%", "0", "+20%", "+40%"),
-                     minor_breaks = c(.7, .9, 1.1, 1.3)) +
-  scale_color_manual("effect type", values = c("gray35", "#A09E54", "#A09E54", "#52A382", "#52A382", "#B876BC", "#B876BC")) +
-  scale_fill_manual("effect type", values = c("gray35", "#A09E54", "#A09E54", "#52A382", "#52A382", "#B876BC", "#B876BC")) +
+  scale_y_continuous("estimate, on log2 scale", trans = "log2", limits = c(.4,1.4),
+                     breaks = c(.4, .6, .8, 1, 1.2, 1.4),
+                     labels = c("-60%", "-40%", "-20%", "0", "+20%", "+40%"),
+                     minor_breaks = c(.5, .7, .9, 1.1, 1.3)) +
+  scale_color_manual("effect type", values = c("gray35", "#A09E54", "#A09E54", "#52A382", "#52A382")) + #, "#B876BC", "#B876BC")) +
+  scale_fill_manual("effect type", values = c("gray35", "#A09E54", "#A09E54", "#52A382", "#52A382")) + #, "#B876BC", "#B876BC")) +
   scale_shape_manual("effect type", values = c(19, 25, 24, 25, 24, 25, 24)) +
   scale_alpha_manual(values = c(1, .3, .3), guide = "none") +
   scale_size_manual(values = c(3, 1.5, 1.5), guide = "none") +
@@ -3406,11 +3400,16 @@ gg1 <- results_dat %>%
   facet_wrap(~ parameter) +
   ggtitle("Covariate effects in Normal models") +
   labs(tag = "(A)") +
-  theme(axis.text.x       = element_text(hjust = 1, angle = 45),
-        axis.title.x      = element_blank(),
-        legend.position   = "none",
-        plot.tag.location = "plot",
-        plot.tag          = element_text(size = 18))
+  theme_minimal(base_size = 14) +
+  theme(axis.text.x        = element_text(hjust = 1, angle = 45),
+        axis.title.x       = element_blank(),
+        legend.position    = "none",
+        plot.tag.location  = "plot",
+        plot.tag           = element_text(size = 18),
+        panel.grid.major.x = element_blank(),
+        panel.grid.minor   = element_blank(),
+        plot.title         = element_text(hjust = 0.5),
+        plot.background    = element_rect(fill = "white", color = "white"))
 
 
 # 2) effects of log Gaussian and Gamma models
@@ -3432,16 +3431,21 @@ gg2 <- results_dat %>%
   facet_wrap(~ parameter) +
   ggtitle("Covariate effects in log Normal and Gamma models") +
   labs(tag = "(B)") +
-  theme(axis.text.x       = element_text(hjust = 1, angle = 45),
-        axis.title.x      = element_blank(),
-        legend.position   = "none",
-        plot.tag.location = "plot",
-        plot.tag          = element_text(size = 18))
+  theme_minimal(base_size = 14) +
+  theme(axis.text.x        = element_text(hjust = 1, angle = 45),
+        axis.title.x       = element_blank(),
+        legend.position    = "none",
+        plot.tag.location  = "plot",
+        plot.tag           = element_text(size = 18),
+        panel.grid.major.x = element_blank(),
+        panel.grid.minor   = element_blank(),
+        plot.title         = element_text(hjust = 0.5),
+        plot.background    = element_rect(fill = "white", color = "white"))
 
 
 # joint plot
 gg1 / gg2
-# ggsave("FigureS2_modelResults_mainMarkers_controlVariables.png", width = 8, height = 10)
+# ggsave("FigureS3_modelResults_mainMarkers_controlVariables.png", width = 8, height = 10)
 ```
 
 

@@ -899,9 +899,9 @@ gg_exp_sexInt <- plot_dat %>%
   geom_pointrange(aes(ymin = exp_CIlower, ymax = exp_CIupper, shape = gender), size = 0.25) +
   scale_x_continuous(breaks = 1:length(levels(plot_dat$model)), labels = levels(plot_dat$model)) +
   scale_y_continuous("estimate, on log2 scale", trans = "log2", #limits = ylim_logInt,
-                     breaks = c(.97, .98, .99, 1, 1.01, 1.02, 1.03),
-                     labels = c("-3%", "-2%", "-1%", "0", "+1%", "+2%", "+3%"),
-                     minor_breaks = c(.975, .985, .995, 1.005, 1.015, 1.025)) +
+                     breaks = c(.96, .98, 1, 1.02, 1.04),
+                     labels = c("-4%", "-2%", "0", "+2%", "+4%"),
+                     minor_breaks = c(.97, .99, 1.01, 1.03)) +
                      # breaks = c(.6, .8, 1, 1.2, 1.4, 1.6),
                      # labels = c("-40%", "-20%", "0", "+20%", "+40%", "+60%"),
                      # minor_breaks = c(.5, .7, .9, 1.1, 1.3, 1.5)) +
@@ -1033,9 +1033,9 @@ gg_exp_ageInt <- plot_dat %>%
   geom_pointrange(aes(ymin = exp_CIlower, ymax = exp_CIupper, shape = age_group), size = 0.25) +
   scale_x_continuous(breaks = 1:length(levels(plot_dat$model)), labels = levels(plot_dat$model)) +
   scale_y_continuous("estimate, on log2 scale", trans = "log2",# limits = ylim_logInt,
-                     breaks = c(.97, .98, .99, 1, 1.01, 1.02, 1.03),
-                     labels = c("-3%", "-2%", "-1%", "0", "+1%", "+2%", "+3%"),
-                     minor_breaks = c(.975, .985, .995, 1.005, 1.015, 1.025)) +
+                     breaks = c(.96, .98, 1, 1.02, 1.04),
+                     labels = c("-4%", "-2%", "0", "+2%", "+4%"),
+                     minor_breaks = c(.97, .99, 1.01, 1.03)) +
                      # breaks = c(.6, .8, 1, 1.2, 1.4),
                      # labels = c("-40%", "-20%", "0", "+20%", "+40%"),
                      # minor_breaks = c(.5, .7, .9, 1.1, 1.3, 1.5)) +
@@ -1167,9 +1167,9 @@ gg_exp_bmiInt <- plot_dat %>%
   geom_pointrange(aes(ymin = exp_CIlower, ymax = exp_CIupper, shape = bmi_group), size = 0.25) +
   scale_x_continuous(breaks = 1:length(levels(plot_dat$model)), labels = levels(plot_dat$model)) +
   scale_y_continuous("estimate, on log2 scale", trans = "log2",#, limits = ylim_logInt,
-                     breaks = c(.97, .98, .99, 1, 1.01, 1.02, 1.03),
-                     labels = c("-3%", "-2%", "-1%", "0", "+1%", "+2%", "+3%"),
-                     minor_breaks = c(.975, .985, .995, 1.005, 1.015, 1.025)) +
+                     breaks = c(.96, .98, 1, 1.02, 1.04),
+                     labels = c("-4%", "-2%", "0", "+2%", "+4%"),
+                     minor_breaks = c(.97, .99, 1.01, 1.03)) +
                      # breaks = c(.6, .8, 1, 1.2, 1.4, 1.6, 1.8, 2),
                      # labels = c("-40%", "-20%", "0", "+20%", "+40%", "+60%", "+80%", "+100%"),
                      # minor_breaks = c(.5, .7, .9, 1.1, 1.3, 1.5, 1.7, 1.9)) +
@@ -1301,9 +1301,9 @@ gg_exp_fibInt <- plot_dat %>%
   geom_pointrange(aes(ymin = exp_CIlower, ymax = exp_CIupper, shape = fib_group), size = 0.25) +
   scale_x_continuous(breaks = 1:length(levels(plot_dat$model)), labels = levels(plot_dat$model)) +
   scale_y_continuous("estimate, on log2 scale", trans = "log2",#, limits = ylim_logInt,
-                     breaks = c(.97, .98, .99, 1, 1.01, 1.02, 1.03),
-                     labels = c("-3%", "-2%", "-1%", "0", "+1%", "+2%", "+3%"),
-                     minor_breaks = c(.975, .985, .995, 1.005, 1.015, 1.025)) +
+                     breaks = c(.96, .98, 1, 1.02, 1.04),
+                     labels = c("-4%", "-2%", "0", "+2%", "+4%"),
+                     minor_breaks = c(.97, .99, 1.01, 1.03)) +
                      # breaks = c(.6, .8, 1, 1.2, 1.4, 1.6, 1.8, 2),
                      # labels = c("-40%", "-20%", "0", "+20%", "+40%", "+60%", "+80%", "+100%"),
                      # minor_breaks = c(.5, .7, .9, 1.1, 1.3, 1.5, 1.7, 1.9)) +
@@ -1379,23 +1379,18 @@ results_dat_fibInt %>%
 
 ```{r}
 #| column: page
-#| fig-width: 10
-#| fig-height: 12.5
+#| fig-width: 12
+#| fig-height: 14
 
-layout <- "
-A
-B
-C
-D
-E
-"
-gg_exp + theme(axis.text.x = element_blank()) +
-  gg_exp_sexInt + ggtitle("sex-specific intervention effects") + theme(strip.text = element_blank(), axis.text.x = element_blank(), panel.grid.minor.y = element_blank()) +
-  gg_exp_ageInt + ggtitle("age-specific intervention effects") + theme(strip.text = element_blank(), axis.text.x = element_blank(), panel.grid.minor.y = element_blank()) +
-  gg_exp_bmiInt + ggtitle("BMI-specific intervention effects") + theme(strip.text = element_blank(), panel.grid.minor.y = element_blank()) +
-  gg_exp_fibInt + ggtitle("fiber-specific intervention effects") + theme(strip.text = element_blank(), panel.grid.minor.y = element_blank()) +
-  patchwork::plot_layout(design = layout)
-# ggsave("FigureS5_modelResults_bloodPressure_full.png", width = 10, height = 10)
+fig_baseSize <- 16
+
+gg_exp + theme_minimal(base_size = fig_baseSize) + theme(legend.position = "none", axis.title.x = element_blank(), axis.text.x = element_blank(), panel.grid.major.x = element_blank(), panel.grid.minor = element_blank(), plot.title = element_text(hjust = 0.5), axis.title.y = element_text(size = fig_baseSize - 2)) +
+  gg_exp_sexInt + theme_minimal(base_size = fig_baseSize) + ggtitle("sex-specific intervention effects") + theme(strip.text = element_blank(), legend.position = "bottom", axis.title.x = element_blank(), axis.text.x = element_blank(), panel.grid.major.x = element_blank(), panel.grid.minor = element_blank(), plot.title = element_text(hjust = 0.5), axis.title.y = element_text(size = fig_baseSize - 2)) +
+  gg_exp_ageInt + theme_minimal(base_size = fig_baseSize) + ggtitle("age-specific intervention effects") + theme(strip.text = element_blank(), legend.position = "bottom", axis.title.x = element_blank(), axis.text.x = element_blank(), panel.grid.major.x = element_blank(), panel.grid.minor = element_blank(), plot.title = element_text(hjust = 0.5), axis.title.y = element_text(size = fig_baseSize - 2)) +
+  gg_exp_bmiInt + theme_minimal(base_size = fig_baseSize) + ggtitle("BMI-specific intervention effects") + theme(strip.text = element_blank(), legend.position = "bottom", axis.title.x = element_blank(), axis.text.x = element_blank(), panel.grid.major.x = element_blank(), panel.grid.minor = element_blank(), plot.title = element_text(hjust = 0.5), axis.title.y = element_text(size = fig_baseSize - 2)) +
+  gg_exp_fibInt + theme_minimal(base_size = fig_baseSize) + ggtitle("fiber-specific intervention effects") +  theme(strip.text = element_blank(), legend.position = "bottom", axis.title.x = element_blank(), axis.text.x = element_text(hjust = 1, angle = 45), panel.grid.major.x = element_blank(), panel.grid.minor = element_blank(), plot.title = element_text(hjust = 0.5), axis.title.y = element_text(size = fig_baseSize - 2)) +
+  patchwork::plot_layout(ncol = 1)
+# ggsave("FigureS5_modelResults_bloodPressure_full.png", width = 12, height = 14)
 ```
 
 
@@ -1491,15 +1486,11 @@ plot_dat_exp <- results_dat %>%
          param_type = "overall",
          param_type2 = "main effect") %>% 
   dplyr::bind_rows(plot_dat_ageInt %>% filter(model_type != "Gaussian")) %>% 
-  dplyr::bind_rows(plot_dat_sexInt %>% filter(model_type != "Gaussian")) %>% 
-  dplyr::bind_rows(plot_dat_bmiInt %>% filter(model_type != "Gaussian")) %>% 
   dplyr::bind_rows(plot_dat_fibInt %>% filter(model_type != "Gaussian")) %>% 
   filter(!grepl("acid", model)) %>% 
   mutate(param_type = factor(param_type, levels = c("overall",
-                                                    "for ages 21-49", "for ages 50-69",
-                                                    "for BMIs [18, 25)", "for BMIs [25, 31]",
-                                                    "for males", "for females",
-                                                    "for fiber <30g", "for fiber >=30g")),
+                                                    "for fiber < 30g", "for fiber >= 30g",
+                                                    "for ages 21-49", "for ages 50-69")),
          param_type2 = factor(param_type2, levels = c("main effect", "interaction effect lower subgroup", "interaction effect higher subgroup")),
          # model     = factor(model, levels = levels(plot_dat_exp$model)),
          # model     = droplevels(model),
@@ -1509,7 +1500,7 @@ plot_dat_exp_signif <- plot_dat_exp %>% filter(pvalue_corrected < 0.1)
 
 
 ### plots
-xlim_exp      <- range(plot_dat_exp$model_xCoord)
+xlim_exp <- range(plot_dat_exp$model_xCoord)
 
 # prepare the plot for exponential effects
 gg_exp <- plot_dat_exp %>% 
@@ -1524,12 +1515,12 @@ gg_exp <- plot_dat_exp %>%
   scale_x_continuous(breaks = unname(models_xCoords[["non-Gaussian"]]),
                      labels = paste0(names(models_xCoords[["non-Gaussian"]]), "\nblood pressure"),
                      limits = xlim_exp) +
-  scale_y_continuous("estimate, on log2 scale", trans = "log2", limits = c(.95,1.05),
-                     breaks = c(.96, .98, 1, 1.02, 1.04),
-                     labels = c("-4%", "-2%", "0", "+2%", "+4%"),
-                     minor_breaks = c(.95, .97, .99, 1.01, 1.03, 1.05)) +
-  scale_color_manual("effect type", values = c("gray35", "#A09E54", "#A09E54", "#52A382", "#52A382", "#B876BC", "#B876BC")) +
-  scale_fill_manual("effect type", values = c("gray35", "#A09E54", "#A09E54", "#52A382", "#52A382", "#B876BC", "#B876BC")) +
+  scale_y_continuous("estimate, on log2 scale", trans = "log2", limits = c(.92,1.05),
+                     breaks = c(.92, .94, .96, .98, 1, 1.02, 1.04),
+                     labels = c("-8%", "-6%", "-4%", "-2%", "0", "+2%", "+4%"),
+                     minor_breaks = c(.93, .95, .97, .99, 1.01, 1.03, 1.05)) +
+  scale_color_manual("effect type", values = c("gray35", "#A09E54", "#A09E54", "#52A382", "#52A382")) + #, "#B876BC", "#B876BC")) +
+  scale_fill_manual("effect type", values = c("gray35", "#A09E54", "#A09E54", "#52A382", "#52A382")) + #, "#B876BC", "#B876BC")) +
   scale_shape_manual("effect type", values = c(19, 25, 24, 25, 24, 25, 24)) +
   scale_alpha_manual(values = c(1, .3, .3), guide = "none") +
   scale_size_manual(values = c(3, 1.5, 1.5), guide = "none") +
@@ -1581,8 +1572,11 @@ C
 #| fig-width: 8
 #| fig-height: 5
 
-gg_covars
-# ggsave("FigureS3_modelResults_bloodPressure_controlVariables.png", width = 8, height = 5)
+gg_covars + theme_minimal(base_size = 14) +
+  theme(panel.grid.minor = element_blank(), panel.grid.major.x = element_blank(), legend.position = "none",
+        axis.text.x = element_text(angle = 45, hjust = 1), axis.title.x = element_blank(),
+        plot.title = element_text(hjust = 0.5), plot.background  = element_rect(fill = "white", color = "white"))
+# ggsave("FigureS4_modelResults_bloodPressure_controlVariables.png", width = 8, height = 5)
 ```
 
 
