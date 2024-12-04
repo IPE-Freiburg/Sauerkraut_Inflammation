@@ -3376,7 +3376,7 @@ border: 0;
 <span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>                                        <span class="at">path_bloodMarkerBostonXlsx        =</span> path_bloodMarkerBostonXlsx,</span>
 <span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>                                        <span class="at">path_bloodMarkerZentrallaborXlsx  =</span> path_bloodMarkerZentrallaborXlsx,</span>
 <span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>                                        <span class="at">aggregation_level                 =</span> <span class="st">&quot;species&quot;</span>,</span>
-<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>                                        <span class="at">exclude_sickParticipants          =</span> <span class="st">&quot;blood paper&quot;</span>)</span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>                                        <span class="at">exclude_sickParticipants          =</span> <span class="st">&quot;no exclusion&quot;</span>)</span>
 <span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a>dat <span class="ot">&lt;-</span> tse <span class="sc">%&gt;%</span> </span>
 <span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a>  <span class="fu">colData</span>() <span class="sc">%&gt;%</span> </span>
@@ -3422,9 +3422,9 @@ border: 0;
 <span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a><span class="co"># 2a) age statistics</span></span>
-<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a>mean_age        <span class="ot">&lt;-</span> <span class="fu">mean</span>(dat_desc<span class="sc">$</span>age)</span>
-<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a>mean_age_fresh  <span class="ot">&lt;-</span> <span class="fu">mean</span>(dat_desc<span class="sc">$</span>age[dat_desc<span class="sc">$</span>group <span class="sc">==</span> <span class="st">&quot;Fresh first&quot;</span>])</span>
-<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a>mean_age_past   <span class="ot">&lt;-</span> <span class="fu">mean</span>(dat_desc<span class="sc">$</span>age[dat_desc<span class="sc">$</span>group <span class="sc">==</span> <span class="st">&quot;Pasteurized first&quot;</span>])</span>
+<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a>mean_age        <span class="ot">&lt;-</span> <span class="fu">mean</span>(dat_desc<span class="sc">$</span>age) <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>)</span>
+<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a>mean_age_fresh  <span class="ot">&lt;-</span> <span class="fu">mean</span>(dat_desc<span class="sc">$</span>age[dat_desc<span class="sc">$</span>group <span class="sc">==</span> <span class="st">&quot;Fresh first&quot;</span>]) <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>)</span>
+<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a>mean_age_past   <span class="ot">&lt;-</span> <span class="fu">mean</span>(dat_desc<span class="sc">$</span>age[dat_desc<span class="sc">$</span>group <span class="sc">==</span> <span class="st">&quot;Pasteurized first&quot;</span>]) <span class="sc">%&gt;%</span> <span class="fu">round</span>(<span class="dv">1</span>)</span>
 <span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a>sd_age          <span class="ot">&lt;-</span> <span class="fu">sd</span>(dat_desc<span class="sc">$</span>age)</span>
 <span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a>sd_age_fresh    <span class="ot">&lt;-</span> <span class="fu">sd</span>(dat_desc<span class="sc">$</span>age[dat_desc<span class="sc">$</span>group <span class="sc">==</span> <span class="st">&quot;Fresh first&quot;</span>])</span>
 <span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a>sd_age_past     <span class="ot">&lt;-</span> <span class="fu">sd</span>(dat_desc<span class="sc">$</span>age[dat_desc<span class="sc">$</span>group <span class="sc">==</span> <span class="st">&quot;Pasteurized first&quot;</span>])</span>
@@ -3539,9 +3539,9 @@ border: 0;
 </tr>
 <tr class="even">
 <td style="text-align: left;">mean Age +/- std. dev. (min. - max.)</td>
-<td style="text-align: left;">44.3563218390805 +/- 14 (21 - 69)</td>
-<td style="text-align: left;">47.4878048780488 +/- 12.9 (23 - 69)</td>
-<td style="text-align: left;">41.5652173913044 +/- 14.4 (21 - 67)</td>
+<td style="text-align: left;">44.4 +/- 14 (21 - 69)</td>
+<td style="text-align: left;">47.5 +/- 12.9 (23 - 69)</td>
+<td style="text-align: left;">41.6 +/- 14.4 (21 - 67)</td>
 <td style="text-align: left;">0.0467</td>
 </tr>
 <tr class="odd">
