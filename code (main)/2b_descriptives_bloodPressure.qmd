@@ -5,6 +5,8 @@ format:
     toc: true
     code-fold: true
     embed-resources: true
+editor_options: 
+  chunk_output_type: console
 ---
 
 ```{r packages}
@@ -210,5 +212,18 @@ gg2     <- ggplot(dat, aes(x = glucose, y = bloodPressure_avgSys)) +
 
 # joint plot
 gg1 + gg2
-# ggsave("FigureS7_bloodPressureVSglucose.png", width = 10, height = 4)
+# ggsave("../figures/FigureS7_bloodPressureVSglucose.png", width = 10, height = 4)
 ```
+
+```{r}
+# correlation tests
+corTest_dia <- cor.test(dat$glucose, dat$bloodPressure_avgDia, use = "complete.obs")
+pvalue_dia  <- corTest_dia$p.value
+corTest_sys <- cor.test(dat$glucose, dat$bloodPressure_avgSys, use = "complete.obs")
+pvalue_sys  <- corTest_sys$p.value
+```
+
+Correlation test p-values:
+
+- diastolic blood pressure with glucose: `r ifelse(pvalue_dia < 0.0001, "<0.0001", round(pvalue_dia, 4))`
+- systolic blood pressure with glucose: `r ifelse(pvalue_sys < 0.0001, "<0.0001", round(pvalue_sys, 4))`
