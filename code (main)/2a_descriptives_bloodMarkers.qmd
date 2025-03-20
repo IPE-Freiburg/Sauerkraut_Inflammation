@@ -558,7 +558,7 @@ CFIL
 "
 gg_frc + gg_glc + gg_ins + gg_lbp + gg_fabp2 + gg_zonulin + gg_il6 + gg_hscrp + gg_tnfr2 + gg_rage + gg_bps + gg_bpd +
   patchwork::plot_layout(design = layout)
-# ggsave("Figure2_description.png", width = 18, height = 8)
+# ggsave("Figure2_description_old.png", width = 18, height = 8)
 ```
 
 
