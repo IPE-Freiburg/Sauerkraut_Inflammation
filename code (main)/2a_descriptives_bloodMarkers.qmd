@@ -5,6 +5,8 @@ format:
     toc: true
     code-fold: true
     embed-resources: true
+editor_options: 
+  chunk_output_type: console
 ---
 
 ```{r packages}
@@ -557,4 +559,108 @@ CFIL
 gg_frc + gg_glc + gg_ins + gg_lbp + gg_fabp2 + gg_zonulin + gg_il6 + gg_hscrp + gg_tnfr2 + gg_rage + gg_bps + gg_bpd +
   patchwork::plot_layout(design = layout)
 # ggsave("Figure2_description.png", width = 18, height = 8)
+```
+
+
+##### same plot, but with rotated labels
+
+```{r}
+#| column: page
+#| fig-width: 18
+#| fig-height: 8.5
+#| warning: false
+#| message: false
+
+base_size  <- 16
+
+
+# 1) create a plot with only the strip title
+dat_stripTitle <- data.frame(label = levels(dat_markers$intervention)[1:2],
+                             x     = c(0, 1),
+                             y     = c(0, 0))
+gg_stripTitle <- ggplot(dat_stripTitle, aes(x = x, y = y)) +
+  geom_tile(width = .8, fill = "gray95") +
+  geom_text(aes(label = label), size = 5) +
+  theme(panel.grid  = element_blank(),
+        axis.text   = element_blank(),
+        axis.title  = element_blank(),
+        plot.margin = margin(0, 0, 0, 0))
+
+
+# 2) function to create the individual plot titles
+plot_titleBar <- function(label, color) {
+  
+  # create the data.frame for plotting
+  dat_titleBar <- data.frame(label = label,
+                             x     = .5,
+                             y     = .5)
+  
+  # create the plot
+  ggplot(dat_titleBar) +
+    geom_raster(aes(x = x, y = y), fill = color) +
+    geom_text(aes(label = label, x = x, y = y), size = 5) +
+    theme(panel.grid  = element_blank(),
+          axis.text   = element_blank(),
+          axis.title  = element_blank(),
+          plot.margin = margin(0, 0, 0, 0))
+}
+
+
+# 3) create all individual plots
+gg_frc_title <- plot_titleBar("Fructosamine", col_vector["metabolites"])
+gg_frc       <- plot_oneMarker(dat_markers %>% filter(timepoint != "T5"),
+                               "Metabolites", "Fructosamine", base_size = base_size) +
+  theme(axis.text.x  = element_blank(), strip.text = element_blank())
+gg_glc_title <- plot_titleBar("Glucose", col_vector["metabolites"])
+gg_glc       <- plot_oneMarker(dat_markers %>% filter(timepoint != "T5"),
+                               "Metabolites", "Glucose", base_size = base_size)      +
+  theme(axis.text.x  = element_blank(), strip.text = element_blank())
+gg_ins_title <- plot_titleBar("Insulin", col_vector["metabolites"])
+gg_ins       <- plot_oneMarker(dat_markers %>% filter(timepoint != "T5"),
+                               "Metabolites", "Insulin", base_size = base_size)      + theme(strip.text = element_blank())
+gg_lbp_title <- plot_titleBar("LBP", col_vector_withoutSCFAs["leaky gut"])
+gg_lbp       <- plot_oneMarker(dat_markers %>% filter(timepoint != "T5"),
+                               "Leaky gut", "LBP",     col_vec = col_vector_withoutSCFAs, col_vec2 = col_vector_withoutSCFAs2, base_size = base_size) +
+  theme(axis.text.x  = element_blank(), strip.text = element_blank())
+gg_fabp2_title <- plot_titleBar("FABP-2", col_vector_withoutSCFAs["leaky gut"])
+gg_fabp2       <- plot_oneMarker(dat_markers %>% filter(timepoint != "T5"),
+                                 "Leaky gut", "FABP-2",  col_vec = col_vector_withoutSCFAs, col_vec2 = col_vector_withoutSCFAs2, base_size = base_size) +
+  theme(axis.text.x  = element_blank(), strip.text = element_blank())
+gg_zonulin_title <- plot_titleBar("Zonulin", col_vector_withoutSCFAs["leaky gut"])
+gg_zonulin       <- plot_oneMarker(dat_markers %>% filter(timepoint != "T5"),
+                                   "Leaky gut", "Zonulin", col_vec = col_vector_withoutSCFAs, col_vec2 = col_vector_withoutSCFAs2, base_size = base_size) +
+  theme(strip.text = element_blank())
+gg_il6_title <- plot_titleBar("IL-6", col_vector["inflammation"])
+gg_il6       <- plot_oneMarker(dat_markers %>% filter(timepoint != "T5"),
+                               "Inflammation", "IL-6",    y_log10 = TRUE, base_size = base_size) + theme(axis.text.x  = element_blank(), strip.text = element_blank())
+gg_hscrp_title <- plot_titleBar("hsCRP", col_vector["inflammation"])
+gg_hscrp       <- plot_oneMarker(dat_markers %>% filter(timepoint != "T5"),
+                                 "Inflammation", "hsCRP",   y_log10 = TRUE, base_size = base_size) +
+  theme(axis.text.x  = element_blank(), strip.text = element_blank())
+gg_tnfr2_title <- plot_titleBar("sTNFR-2", col_vector["inflammation"])
+gg_tnfr2       <- plot_oneMarker(dat_markers %>% filter(timepoint != "T5"),
+                                 "Inflammation", "sTNFR-2", y_log10 = TRUE, base_size = base_size) + theme(strip.text = element_blank())
+gg_rage_title <- plot_titleBar("sRAGE", col_vector["inflammation"])
+gg_rage       <- plot_oneMarker(dat_markers %>% filter(timepoint != "T5"),
+                                "Inflammation", "sRAGE",   y_log10 = TRUE, base_size = base_size) + theme(axis.text.x  = element_blank(), strip.text = element_blank())
+gg_bps_title <- plot_titleBar("Blood pressure (systolic)", col_vector["blood pressure"])
+gg_bps       <- plot_oneMarker(dat_markers %>% filter(timepoint != "T5"),
+                               "Blood pressure", "Blood pressure (systolic)", col_vec = col_vector, col_vec2 = col_vector2, base_size = base_size) +
+  theme(axis.text.x  = element_blank(), strip.text = element_blank())
+gg_bpd_title <- plot_titleBar("Blood pressure (diastolic)", col_vector["blood pressure"])
+gg_bpd       <- plot_oneMarker(dat_markers %>% filter(timepoint != "T5"),
+                               "Blood pressure", "Blood pressure (diastolic)", col_vec = col_vector, col_vec2 = col_vector2, base_size = base_size) +
+  theme(strip.text = element_blank())
+
+
+# 4) merge all plots
+gg_stripTitle + gg_stripTitle + gg_stripTitle + gg_stripTitle +
+  gg_frc_title + gg_lbp_title + gg_il6_title + gg_rage_title +
+  gg_frc + gg_lbp + gg_il6 + gg_rage +
+  gg_glc_title + gg_fabp2_title + gg_hscrp_title + gg_bps_title +
+  gg_glc + gg_fabp2 + gg_hscrp + gg_bps +
+  gg_ins_title + gg_zonulin_title + gg_tnfr2_title + gg_bpd_title +
+  gg_ins + gg_zonulin + gg_tnfr2 + gg_bpd +
+  patchwork::plot_layout(byrow = TRUE, ncol = 4, heights = c(.15, .15, .7, .15, .7, .15, .7))
+# ggsave("../figures/Figure2_description.png", width = 18, height = 8.5)
 ```
