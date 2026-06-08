@@ -1,3 +1,6 @@
+# DATA files
+data/
+
 # Mac files
 *.DS_Store
 
