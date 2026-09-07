@@ -1,7 +1,7 @@
 
 # Overview
 
-This is the accompanying code repository for the paper Schropp et al. (under revision) - "Fermented foods and inflammation: a crossover intervention trial with fresh and pasteurized sauerkraut".
+This is the accompanying code repository for the paper Schropp et al. 2026 *"Fermented foods and inflammation: a crossover intervention trial with fresh and pasteurized sauerkraut"* [doi.org/10.1038/s41430-026-01776-5](https://doi.org/10.1038/s41430-026-01776-5).
 
 The repository contains R codes for all relevant analyses presented in the paper, including the supplementary material.
 Code files are published under the CC BY 4.0 license.
